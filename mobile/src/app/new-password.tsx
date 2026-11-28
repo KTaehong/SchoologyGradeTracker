@@ -11,6 +11,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button, TextField } from '@/components/ui';
 import { showMessage } from '@/lib/dialogs';
+import { LEAKED_PASSWORD_MESSAGE, timesLeaked } from '@/api/pwned-password';
 import { checkNewPassword } from '@/lib/password-form';
 import { accountLabel } from '@/lib/sign-in-form';
 import { Spacing } from '@/theme/colors';
@@ -55,6 +56,10 @@ export default function NewPasswordScreen() {
     setBusy(true);
     setError(null);
     try {
+      if (((await timesLeaked(password)) ?? 0) > 0) {
+        setError(LEAKED_PASSWORD_MESSAGE);
+        return;
+      }
       await updatePassword(password);
       leave();
       showMessage('Password changed', 'Use your new password the next time you sign in.');

@@ -14,6 +14,7 @@ import {
   useSession,
   type OAuthProvider,
 } from '@/api';
+import { LEAKED_PASSWORD_MESSAGE, timesLeaked } from '@/api/pwned-password';
 import { AppleSignInButton } from '@/components/apple-sign-in-button';
 import { EmptyState } from '@/components/empty-state';
 import { KeepVisible, KeyboardScroll } from '@/components/keyboard-scroll';
@@ -127,6 +128,9 @@ export default function SignInScreen() {
       }
       if (password.length < MIN_PASSWORD_LENGTH) {
         throw new Error(`Use a password with at least ${MIN_PASSWORD_LENGTH} characters.`);
+      }
+      if (((await timesLeaked(password)) ?? 0) > 0) {
+        throw new Error(LEAKED_PASSWORD_MESSAGE);
       }
       const address = email.trim();
       const created = await signUpWithEmail({

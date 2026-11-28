@@ -23,6 +23,11 @@ const mockRouter = { replace: jest.fn(), push: jest.fn() };
 
 jest.mock('expo-router', () => ({ router: mockRouter }));
 jest.mock('@/components/apple-sign-in-button', () => ({ AppleSignInButton: () => null }));
+const mockLeaked = { times: 0 as number | null };
+jest.mock('@/api/pwned-password', () => ({
+  LEAKED_PASSWORD_MESSAGE: 'This password has appeared in a data leak, so others may try it. Choose a different one.',
+  timesLeaked: async () => mockLeaked.times,
+}));
 jest.mock('@/api', () => ({
   // Looked up on each call: the mock module is made before mockApi is set.
   signInWithEmail: (...args: [string, string]) => mockApi.signInWithEmail(...args),
@@ -49,6 +54,7 @@ const tap = async (text: string) => fireEvent.press(await screen.findByText(text
 beforeEach(() => {
   jest.clearAllMocks();
   for (const fn of Object.values(mockApi)) fn.mockResolvedValue(null as never);
+  mockLeaked.times = 0;
 });
 
 describe('Sign in', () => {
@@ -128,6 +134,27 @@ describe('Create an account', () => {
     await tap('Create account');
     expect(await screen.findByText(message)).toBeTruthy();
     expect(mockApi.signUpWithEmail).not.toHaveBeenCalled();
+  });
+
+  it('refuses a password from a known data leak before creating the account', async () => {
+    mockLeaked.times = 3;
+    await openSignUp();
+    await type('Name', 'Ana');
+    await type('Email', 'ana@example.com');
+    await type(/^Password \(at least/, 'password1');
+    await tap('Create account');
+    expect(await screen.findByText(/appeared in a data leak/)).toBeTruthy();
+    expect(mockApi.signUpWithEmail).not.toHaveBeenCalled();
+  });
+
+  it('still creates the account when the leak check cannot be made (offline)', async () => {
+    mockLeaked.times = null;
+    await openSignUp();
+    await type('Name', 'Ana');
+    await type('Email', 'ana@example.com');
+    await type(/^Password \(at least/, 'secret12');
+    await tap('Create account');
+    expect(mockApi.signUpWithEmail).toHaveBeenCalled();
   });
 
   it('says to check the email when the account needs confirming', async () => {

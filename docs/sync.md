@@ -50,6 +50,16 @@ no translation. Two extra columns track sync:
 Signed out, rows stay dirty and nothing is sent. On the first sign-in they are
 uploaded (except the untouched sample, which is dropped).
 
+**Encryption.** In a native build (`npx expo run:ios`, EAS) the file is
+`gradebook-secure.db`, encrypted with SQLCipher (`app.json`: expo-sqlite
+`useSQLCipher`). The key is 256 random bits made on first launch and kept in the
+Keychain / Keystore (`gradebook_db_key`, this device only). A gradebook from an
+older, unencrypted version is copied into the encrypted file once and then
+deleted. If the key no longer opens the file (files restored without the
+Keychain), the phone starts an empty copy and pulls the grades from the cloud.
+Expo Go and web have no SQLCipher and keep the unencrypted `gradebook.db`.
+See `mobile/src/db/open-database.ts`.
+
 ## Refresh logic: when the app syncs
 
 | When | Why |
@@ -128,7 +138,10 @@ that changed in the cloud after that pull is not saved but listed in the reply's
 again, so the order above still holds. A delete of a class, period or category
 is also refused when anything inside it changed after the pull (migration
 `20261126001200_conflicts_cover_children.sql`), so "an edit beats a delete"
-holds for late deletes too. This matters for a push that timed out
+holds for late deletes too. A pushed delete that matches nothing in the cloud
+(the row's own create is still on its way) leaves a tombstone anyway
+(migration `20261128001300_tombstone_unmatched_deletes.sql`), so that late
+create is refused instead of bringing the row back. This matters for a push that timed out
 (the app stops waiting after 60 seconds and cancels the request) but reached the
 server anyway: its pull is old, so it cannot replace what was saved since.
 Older app versions send no `p_base` and keep plain last-write-wins
@@ -175,10 +188,6 @@ Other cases:
 
 ## Known limits
 
-- A row created on a phone whose push times out, then deleted before that push
-  reaches the server, can come back: the delete matched nothing in the cloud, so
-  no tombstone stops the late insert. It needs a request delayed by more than a
-  minute and a delete in between, so it is accepted for now.
 
 - Web: expo-sqlite runs on WebAssembly and needs a cross-origin-isolated page;
   `metro.config.js` sets this up for the dev server. Static web export is off

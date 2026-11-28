@@ -102,6 +102,10 @@ no database setup is needed. GitHub runs the same checks on every pull request
   server, not used by any screen). `npm run test:cloud` compares them on random
   gradebooks.
 - `ios/` and `android/` are generated (git-ignored). Change `app.json`, not them.
+- The phone's gradebook is encrypted with SQLCipher in native builds (expo-sqlite
+  `useSQLCipher` in `app.json`; key in the Keychain / Keystore). Expo Go and web
+  use an unencrypted file. Open the database only through
+  `mobile/src/db/open-database.ts`, which sets the key first.
 - Changes reach `main` through a new branch and a pull request.
 
 ## Where things are
