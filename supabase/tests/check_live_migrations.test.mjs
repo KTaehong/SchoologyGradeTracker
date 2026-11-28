@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { compare } from '../check_live_migrations.mjs';
+import { compare, parseEnv } from '../check_live_migrations.mjs';
 
 const files = [
   { version: '20260924000100', file: '20260924000100_accounts.sql' },
@@ -21,5 +21,12 @@ test('a live entry with no file is reported as extra, not missing', () => {
   assert.deepEqual(compare(files, ['20260924000100', '20261126001100', '20261125230356']), {
     missing: [],
     extra: ['20261125230356'],
+  });
+});
+
+test('parseEnv reads KEY=value lines and skips comments', () => {
+  assert.deepEqual(parseEnv('# a comment\nA_URL=https://x.supabase.co\n\nB_KEY="abc"\r\nnot a line\n'), {
+    A_URL: 'https://x.supabase.co',
+    B_KEY: 'abc',
   });
 });

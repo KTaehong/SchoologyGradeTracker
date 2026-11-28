@@ -39,6 +39,7 @@ function mockDb(name: string) {
     },
     getFirstAsync: async (sql: string) => {
       if (sql.includes('cipher_version')) return mockCipher ? { cipher_version: '4.6.1' } : null;
+      if (sql === 'pragma user_version') return { user_version: 2 };
       return { n: readable().tables.length };
     },
     closeAsync: async () => undefined,
@@ -109,6 +110,8 @@ describe('opening the encrypted gradebook', () => {
     await openEncrypted();
     expect(mockFiles.has(PLAIN_FILE)).toBe(false);
     expect(mockFiles.get(ENCRYPTED_FILE)).toEqual({ key: mockSecure.get(KEY_NAME), tables: ['courses', 'assignments'] });
+    // The copy keeps the schema version, so the upgrade steps are not run again.
+    expect(mockExecuted).toContain(`${PLAIN_FILE}: pragma encrypted.user_version = 2`);
   });
 
   it('never overwrites a finished copy with the old file', async () => {

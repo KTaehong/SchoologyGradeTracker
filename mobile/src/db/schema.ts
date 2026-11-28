@@ -6,9 +6,17 @@
  *             push can tell whether the row changed again while it was sending.
  *   deleted — 1 for a row deleted on this phone whose delete is not pushed yet.
  *
+ * and one data column the cloud keeps too:
+ *
+ *   edited_at — when the row was last changed on a phone (that phone's clock,
+ *               UTC). Set by the triggers below on every local change; a
+ *               pulled row brings the other phone's time. When both phones
+ *               changed a row, the newer edit wins (sync/changes.ts).
+ *
  * Signed out, rows just stay dirty: nothing is sent anywhere.
  */
 import type { SqlDb } from './sql';
+import { COLUMNS, SYNC_TABLES } from './tables';
 
 /** Each entry upgrades the database by one version (PRAGMA user_version). */
 const MIGRATIONS: string[] = [
@@ -79,7 +87,30 @@ const MIGRATIONS: string[] = [
     value text
   );
   `,
+  editedAtMigration(),
 ];
+
+/**
+ * Version 2: edited_at on every synced table, stamped by a trigger whenever a
+ * local write changes a data column and adds to `dirty`. Writes from the sync
+ * engine set dirty = 0, and marking a row unsent again (dirty + 1 alone) is not
+ * an edit, so neither changes the time. Rows saved before this version have no
+ * time (null); for them the last phone to sync still wins.
+ */
+function editedAtMigration(): string {
+  const now = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
+  return SYNC_TABLES.map((table) => {
+    const data = COLUMNS[table].filter((c) => c !== 'id' && c !== 'edited_at');
+    return `
+  alter table ${table} add column edited_at text;
+  create trigger ${table}_edited_on_insert after insert on ${table}
+    when new.dirty > 0 and new.edited_at is null
+    begin update ${table} set edited_at = ${now} where id = new.id; end;
+  create trigger ${table}_edited_on_update after update of ${data.join(', ')} on ${table}
+    when new.dirty > old.dirty
+    begin update ${table} set edited_at = ${now} where id = new.id; end;`;
+  }).join('\n');
+}
 
 export async function migrate(db: SqlDb): Promise<void> {
   const [{ user_version: version }] = await db.all<{ user_version: number }>('pragma user_version');

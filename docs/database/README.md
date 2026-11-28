@@ -37,7 +37,7 @@ Feature IDs (F01–F14) refer to [`../mvp.md`](../mvp.md).
 | 15 | **Letter-grade scales** (default US +/-, custom per student) | F07 | `grading_scales`, `grading_scale_bands` |
 | 16 | **Import history** (screenshot, saved report, manual, sample) | F04, F05, F06 | `imports`, `assignments.source` |
 | 17 | **Upcoming assignments** from the iCal feed | F11 | `upcoming_items` |
-| 18 | **Settings**: theme, sync on/off, default exam weight | F01, F10, F12 | `user_settings` |
+| 18 | **Settings**: theme, default exam weight | F01, F10, F12 | `user_settings` |
 | 19 | **Sync bookkeeping**: which device pushed last | F14 | `sync_state`, `user_devices.last_synced_at` |
 | 20 | **Sample gradebook** to explore the app | F01 | `load_sample_gradebook()` |
 | 21 | **Grade engine API**: grades snapshot and manual forecasts over HTTP | F02, F03, F08, F14 | `get_grades()`, `add_forecast()`, `set_forecast()`, `remove_forecast()` |
@@ -280,7 +280,7 @@ when appropriate.
 | `profiles` | student | `username` is unique, lowercase, 3–30 chars; `phone` is E.164 (`+12065550123`). |
 | `login_methods` | linked sign-in method | Kept in step with `auth.users` by a trigger; read-only for students. |
 | `user_devices` | installed app | `biometric_unlock_enabled` needs a `biometric_kind`. |
-| `user_settings` | student | Theme, sync on/off, default exam weight, onboarding done. |
+| `user_settings` | student | Theme, default exam weight, onboarding done. |
 | `sync_state` | student | `revision` goes up by one on every push; devices behind it pull. |
 | `grading_scales` | letter scale | `student_id NULL` = built-in (US +/-). |
 | `grading_scale_bands` | letter in a scale | `A- ≥ 90`, `B+ ≥ 87`, … |
@@ -292,6 +292,10 @@ when appropriate.
 | `grade_targets` | course with a target | Target percent and the item to solve for. |
 | `imports` | committed import | Source, file name, row count. |
 | `upcoming_items` | due item from the feed | `course_id NULL` = "Unfiled". |
+
+The five synced tables (`courses` … `upcoming_items`) also have `revision` (the
+sync counter) and `edited_at` (when a phone last changed the row; the newer edit
+wins, see `docs/sync.md`).
 
 **Views** (all respect RLS): `course_grades`, `period_grade_summary`,
 `category_grade_summary`, `semester_grade_summary`, `forecast_accuracy`.
@@ -485,11 +489,11 @@ project, **before** an app version that needs it is merged or built:
    where name = '<name without version>';` (or `supabase migration repair`).
 4. Run `api_security_test.sql` on live (it rolls back).
 
-`node supabase/check_live_migrations.mjs` (with `SUPABASE_ACCESS_TOKEN` set to a
-personal access token) lists any file that is not applied live. GitHub runs it
-on every push to `main` that changes a migration and once a day
-(`.github/workflows/live-migrations.yml`, repository secret
-`SUPABASE_ACCESS_TOKEN`; skipped when the secret is not set).
+`node supabase/check_live_migrations.mjs` lists any file that is not applied
+live. It reads the live history through the public RPC `applied_migrations()`
+(migration 14), with the URL and public key in `mobile/.env`, so it needs no
+secret. GitHub runs it on pull requests and pushes to `main` that change a
+migration, and once a day (`.github/workflows/live-migrations.yml`).
 
 ### Running the tests locally (optional)
 With PostgreSQL 15+ installed: `supabase/tests/run_local.sh`. It creates a

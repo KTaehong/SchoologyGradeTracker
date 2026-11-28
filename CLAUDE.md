@@ -90,8 +90,9 @@ no database setup is needed. GitHub runs the same checks on every pull request
   (`mobile/.env`). Never add the secret / service_role key or the database
   password anywhere.
 - Every table has row-level security, and signed-out callers (`anon`) have no
-  access to any table, view or function. A migration that adds a function must
-  revoke execute from `public, anon`; `supabase/tests/api_security_test.sql`
+  access to any table, view or function, except `applied_migrations()` (only
+  migration version numbers, for the live-migration check; migration 14). A
+  migration that adds a function must revoke execute from `public, anon`; `supabase/tests/api_security_test.sql`
   fails if one is missed. A new table or function also needs its own test.
 - Database changes are new files in `supabase/migrations/` (never edit an
   applied one), and must also be applied to the live project before the app

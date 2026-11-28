@@ -1,25 +1,26 @@
 #!/usr/bin/env node
 // Checks that every file in supabase/migrations/ is applied to the live project.
 //
-//   SUPABASE_ACCESS_TOKEN=<personal access token> node supabase/check_live_migrations.mjs
+//   node supabase/check_live_migrations.mjs
 //
-// It reads the live migration history through the Supabase Management API
-// (read only) and compares its versions with the file names (the number before
-// the first "_"). It fails when a file is missing on live, so a merged
+// It asks the live project for its migration history through the public RPC
+// applied_migrations() (migration 20261129001400_newest_edit_wins.sql), with
+// the same public URL and key that ship in the app (mobile/.env), so it needs
+// no secret. It compares the versions with the file names (the number before
+// the first "_") and fails when a file is missing on live, so a merged
 // migration that nobody applied is noticed the same day. Live entries with no
 // file are reported but do not fail the check.
 //
-// The token is a personal access token (supabase.com → Account → Access
-// tokens). In GitHub it is the repository secret SUPABASE_ACCESS_TOKEN; without
-// it the check is skipped with a notice. Never commit the token.
-import { readdirSync } from 'node:fs';
+// EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY in the environment
+// override mobile/.env (to check another project). Failures set the exit code
+// instead of calling process.exit, which can crash Node on Windows while a
+// fetch connection is still closing.
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const PROJECT_REF = process.env.SUPABASE_PROJECT_REF ?? 'mjbujhsixgfaluhuvxnn';
-const token = process.env.SUPABASE_ACCESS_TOKEN;
-
-const dir = join(dirname(fileURLToPath(import.meta.url)), 'migrations');
+const root = dirname(fileURLToPath(import.meta.url));
+const dir = join(root, 'migrations');
 const files = readdirSync(dir)
   .filter((f) => f.endsWith('.sql'))
   .sort()
@@ -35,32 +36,53 @@ export function compare(fileList, liveVersions) {
   };
 }
 
-async function main() {
-  if (!token) {
-    console.log('::notice::SUPABASE_ACCESS_TOKEN is not set, so the live migrations were not checked.');
-    return;
+/** `KEY=value` lines of a .env file (comments and blank lines skipped). */
+export function parseEnv(text) {
+  const out = {};
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/.exec(line);
+    if (m) out[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
   }
-  const response = await fetch(`https://api.supabase.com/v1/projects/${PROJECT_REF}/database/migrations`, {
-    headers: { Authorization: `Bearer ${token}` },
+  return out;
+}
+
+function backend() {
+  const env = parseEnv(readFileSync(join(root, '..', 'mobile', '.env'), 'utf8'));
+  const url = process.env.EXPO_PUBLIC_SUPABASE_URL ?? env.EXPO_PUBLIC_SUPABASE_URL;
+  const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) {
+    console.error('No Supabase URL or public key: set them in mobile/.env.');
+    process.exit(1);
+  }
+  return { url: url.replace(/\/+$/, ''), key };
+}
+
+async function main() {
+  const { url, key } = backend();
+  const response = await fetch(`${url}/rest/v1/rpc/applied_migrations`, {
+    method: 'POST',
+    headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: '{}',
+    signal: AbortSignal.timeout(30_000),
   });
   if (!response.ok) {
-    console.error(`The Management API answered ${response.status}: ${await response.text()}`);
-    process.exit(1);
+    console.error(`The live project answered ${response.status}: ${(await response.text()).slice(0, 300)}`);
+    process.exitCode = 1;
+    return;
   }
   const history = await response.json();
   if (!Array.isArray(history)) {
-    console.error(`Unexpected answer from the Management API: ${JSON.stringify(history).slice(0, 200)}`);
-    process.exit(1);
+    console.error(`Unexpected answer from the live project: ${JSON.stringify(history).slice(0, 200)}`);
+    process.exitCode = 1;
+    return;
   }
-  const { missing, extra } = compare(
-    files,
-    history.map((m) => String(m.version)),
-  );
+  const { missing, extra } = compare(files, history.map(String));
   for (const v of extra) console.log(`::warning::Live has migration ${v}, which has no file in supabase/migrations/.`);
   if (missing.length > 0) {
     for (const f of missing) console.error(`::error::Not applied to the live project: ${f.file}`);
     console.error('Apply them (see docs/database/README.md, "Applying a migration"), then run this again.');
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   console.log(`All ${files.length} migrations are applied to the live project.`);
 }

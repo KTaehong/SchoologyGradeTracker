@@ -123,6 +123,11 @@ export async function moveOldGradebook(key: string): Promise<void> {
       if (copied === null) await SQLite.deleteDatabaseAsync(ENCRYPTED_FILE).catch(() => undefined);
       await old.execAsync(`attach database '${target}' as encrypted key ${keyClause(key)}`);
       await old.execAsync("select sqlcipher_export('encrypted')");
+      // Carry the schema version over too, so migrate() does not run version 1
+      // (create table …) again on the copy. Recent SQLCipher builds copy it
+      // themselves; setting it again is harmless.
+      const version = await old.getFirstAsync<{ user_version: number }>('pragma user_version');
+      await old.execAsync(`pragma encrypted.user_version = ${Math.trunc(Number(version?.user_version ?? 0))}`);
       await old.execAsync('detach database encrypted');
     }
   } finally {

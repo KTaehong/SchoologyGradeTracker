@@ -39,12 +39,13 @@ select pg_temp.expect('anon has no privilege on any sequence',
       and case when c.relkind = 'S' then has_sequence_privilege('anon', c.oid, 'usage,select,update') end),
   null::text);
 
-select pg_temp.expect('anon cannot run any function',
+select pg_temp.expect('anon cannot run any function but applied_migrations() (migration 14)',
   (select string_agg(p.oid::regprocedure::text, ', ')
      from pg_proc p
     where p.pronamespace = 'public'::regnamespace
       and not exists (select 1 from pg_depend d
                        where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+      and p.oid <> 'public.applied_migrations()'::regprocedure
       and has_function_privilege('anon', p.oid, 'execute')),
   null::text);
 
