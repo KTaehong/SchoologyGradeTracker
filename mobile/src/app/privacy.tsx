@@ -17,7 +17,15 @@ const SECTIONS: { title: string; body: string }[] = [
       'and gradebook (classes, categories, assignments, scores, forecasts and upcoming work) on ' +
       'our server (Supabase), so they sync to your other devices. Each account can only read its ' +
       'own data. A copy is kept on this phone so the app keeps working without internet; signing ' +
-      'out removes that copy. You stay signed in on this phone until you sign out.',
+      'out removes that copy. On iPhone and Android that copy is encrypted, with a key kept in ' +
+      'this phone’s secure storage. You stay signed in on this phone until you sign out.',
+  },
+  {
+    title: 'Choosing a password',
+    body:
+      'When you choose a password, the app checks that it is not in a public list of leaked ' +
+      'passwords (Have I Been Pwned). Only the first 5 characters of a scrambled form of the ' +
+      'password (its SHA-1 hash) are sent; your password never leaves this phone this way.',
   },
   {
     title: 'Screenshots and saved reports',

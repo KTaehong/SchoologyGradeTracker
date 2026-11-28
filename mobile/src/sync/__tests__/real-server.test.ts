@@ -342,6 +342,44 @@ describeCloud('sync with the real server', () => {
     ).toEqual([{ n: count(course) }]);
   });
 
+  it('does not bring back a new row whose late push arrives after it was deleted', async () => {
+    const student = await newStudent();
+    const db = await createTestDatabase();
+    const real = server.transport(student);
+    let held: Parameters<typeof real.push> | null = null;
+    let holdNext = false;
+    const engine = new SyncEngine({
+      db,
+      transport: {
+        pull: real.pull,
+        push: async (...args: Parameters<typeof real.push>) => {
+          if (holdNext) {
+            holdNext = false;
+            held = args;
+            throw new ApiError('network', 'The server took too long to answer.');
+          }
+          return real.push(...args);
+        },
+      },
+    });
+    await attachAccount(db, student);
+    await engine.sync();
+
+    const courseId = await addCourse(db, randomUUID, { name: 'Ghost class', teacher: null, gradingMode: 'points' }, [
+      { name: 'Q1', kind: 'quarter' },
+    ]);
+    holdNext = true;
+    await engine.sync(); // the create times out, but is on its way
+    await deleteCourse(db, courseId);
+    await engine.sync(); // the delete reaches the cloud first
+    const late = await real.push(...held!);
+    expect(late.conflicts).toContainEqual({ table_name: 'courses', row_id: courseId });
+    await engine.sync();
+
+    expect((await readCourses(db)).some((c) => c.id === courseId)).toBe(false);
+    expect(await server.query('select count(*)::int as n from public.courses where id = $1', [courseId])).toEqual([{ n: 0 }]);
+  });
+
   it('sends a row again when another phone changed it between this pull and push', async () => {
     const student = await newStudent();
     const a = await phone(student);

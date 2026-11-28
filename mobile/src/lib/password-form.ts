@@ -1,5 +1,9 @@
-/** The shortest password Supabase accepts for this project. */
-export const MIN_PASSWORD_LENGTH = 6;
+/**
+ * The shortest password the app accepts for a new account or a new password.
+ * Supabase itself accepts 6; the app asks for 8, and also refuses passwords
+ * from known leaks (api/pwned-password.ts).
+ */
+export const MIN_PASSWORD_LENGTH = 8;
 
 /** What is wrong with a new password typed twice, or `null` when it can be saved. */
 export function checkNewPassword(password: string, again: string): string | null {

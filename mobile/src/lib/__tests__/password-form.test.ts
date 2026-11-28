@@ -4,16 +4,16 @@ import { checkNewPassword, hasPassword } from '../password-form';
 
 describe('checkNewPassword', () => {
   it('accepts a long enough password typed the same twice', () => {
-    expect(checkNewPassword('secret1', 'secret1')).toBeNull();
+    expect(checkNewPassword('secret12', 'secret12')).toBeNull();
   });
 
   it('refuses a short password before comparing', () => {
-    expect(checkNewPassword('abc', 'abc')).toMatch(/at least 6/);
-    expect(checkNewPassword('', '')).toMatch(/at least 6/);
+    expect(checkNewPassword('abc', 'abc')).toMatch(/at least 8/);
+    expect(checkNewPassword('', '')).toMatch(/at least 8/);
   });
 
   it('refuses two different passwords', () => {
-    expect(checkNewPassword('secret1', 'secret2')).toMatch(/do not match/);
+    expect(checkNewPassword('secret12', 'secret13')).toMatch(/do not match/);
   });
 });
 

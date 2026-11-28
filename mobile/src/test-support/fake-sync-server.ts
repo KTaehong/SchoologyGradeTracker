@@ -20,7 +20,13 @@ export class FakeSyncServer {
   pushes = 0;
 
   private remove(table: SyncTable, id: string) {
-    if (!this.rows.get(table)!.delete(id)) return;
+    if (!this.rows.get(table)!.delete(id)) {
+      // Never in the cloud: still remembered, so a late push cannot create it (migration 13).
+      if (!this.tombstones.has(`${table}:${id}`)) {
+        this.tombstones.set(`${table}:${id}`, { table_name: table, row_id: id, revision: ++this.revision });
+      }
+      return;
+    }
     this.tombstones.set(`${table}:${id}`, { table_name: table, row_id: id, revision: ++this.revision });
     for (const child of CHILDREN[table] ?? []) {
       for (const [childId, { row }] of this.rows.get(child.table)!) {

@@ -34,7 +34,7 @@ counted as done.
 |---|-----------|:------:|--------|
 | **M1** | Core app: grades you can see | **Fri Oct 9** | The app opens on iOS and Android, stores a gradebook on the phone, and shows courses with grades that match Schoology's math. |
 | **M2** | Getting grades in | **Sun Nov 8** | A student can fill the app with real grades: by hand, from a screenshot, or from a saved report, plus see what's due next. |
-| **M3** | Projection tools + cloud sync | **Sun Nov 22** | What-If, final-grade, and semester tools work; opt-in sync moves a gradebook between two phones. |
+| **M3** | Projection tools + cloud sync | **Sun Nov 22** | What-If, final-grade, and semester tools work; opt-in sync *(now always on, with an account)* moves a gradebook between two phones. |
 | **M4** | MVP QA'd + release builds | **Fri Dec 4** | Every MVP feature passes QA on both platforms; release builds run on real iOS and Android phones. |
 
 *Then Dec 7–18: live-demo setup (reserved, not scheduled here).*
@@ -80,10 +80,10 @@ correctly on iOS and Android, manual entry works, and the upcoming list loads.
 | **T3.1** What-If grades: edit or add pretend scores, see the grade update instantly | 1.0 → 1.5 | T1.5 | Thu Nov 12 | **F08** | Pretend scores recompute the grade live and never change the real imported data. |
 | **T3.2** Final-grade calculator: "what do I need on the final?" | 1.0 → 1.5 | T1.4 | Sun Nov 15 | **F09** | For a target grade, the app shows the needed score, and it checks out by hand. |
 | **T3.3** Semester grades: midterm = Q1+Q2+exam, final = Q3+Q4+exam | 1.0 → 1.5 | T1.4 | Wed Nov 18 | **F10** | Quarters count 50/50, the exam weight is editable (default 20%), and results match a hand calculation. |
-| **T3.4** Opt-in cloud sync: private account, push/pull the gradebook, login kept in the phone's secure storage | 2.5 → 3.75 | T1.2 | Sun Nov 22 | **F14** | Signing in on a second phone pulls the gradebook from the first; sync stays off unless turned on; nothing sensitive sits in plain storage. |
+| **T3.4** Opt-in cloud sync *(now always on, with an account)*: private account, push/pull the gradebook, login kept in the phone's secure storage | 2.5 → 3.75 | T1.2 | Sun Nov 22 | **F14** | Signing in on a second phone pulls the gradebook from the first; sync stays off unless turned on; nothing sensitive sits in plain storage. |
 
 **M3 done when:** all three projection tools give correct answers on both
-platforms and opt-in sync moves a gradebook between two phones.
+platforms and opt-in sync *(now always on)* moves a gradebook between two phones.
 
 ---
 
@@ -122,7 +122,7 @@ plus the 2 sick-day hours held in reserve.
 Building 14 features on two platforms in ~38 hours is tight, so slippage is
 expected. Cut in this order — top first:
 
-1. **T3.4 cloud sync (F14)** — it is opt-in and off by default; the app is fully
+1. **T3.4 cloud sync (F14)** — it is opt-in and off by default *(changed: now always on, with an account)*; the app is fully
    usable offline without it. Demo on one phone instead.
 2. **Depth of T4.2 polish** — fix P0/P1 only; defer cosmetic issues.
 3. **T2.3 saved-report import (F05)** — screenshots (F04) and manual entry (F06)
