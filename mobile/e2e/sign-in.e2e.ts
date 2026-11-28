@@ -46,7 +46,7 @@ test.describe('creating an account', () => {
     await field(page, 'Email').fill('someone.real@gmail.com');
     await field(page, /^Password/).fill('short');
     await button(page, 'Create account').click();
-    await expect(text(page, /at least 6 characters\.$/)).toBeVisible();
+    await expect(text(page, /at least 8 characters\.$/)).toBeVisible();
 
     await field(page, /^Password/).fill('long-enough-1');
     await field(page, 'Username (optional)').fill('has spaces!');
