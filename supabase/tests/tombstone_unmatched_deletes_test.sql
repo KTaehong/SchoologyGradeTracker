@@ -78,7 +78,13 @@ reset role;
 select pg_temp.expect('the other student''s class is untouched',
   (select count(*)::int from public.courses where id = '99999999-0000-0000-0000-0000000000c4'), 1);
 select pg_temp.expect('and gets no tombstone',
-  (select count(*)::int from public.sync_tombstones where row_id = '99999999-0000-0000-0000-0000000000c4'), 0);
+  (select count(*)::int from public.sync_tombstones
+    where row_id = '99999999-0000-0000-0000-0000000000c4' and student_id = '98888888-0000-0000-0000-000000000002'), 0);
+-- Since migration 15 the caller gets a tombstone of its own either way, so the
+-- answer no longer shows whether someone else uses that id (N-F5).
+select pg_temp.expect('the caller''s own tombstone does not depend on other students'' rows',
+  (select count(*)::int from public.sync_tombstones
+    where row_id = '99999999-0000-0000-0000-0000000000c4' and student_id = '88888888-0000-0000-0000-000000000001'), 1);
 
 select pg_temp.expect('signed-out callers cannot write tombstones',
   has_function_privilege('anon', 'public.record_unmatched_deletes(jsonb)', 'execute'), false);

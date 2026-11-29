@@ -33,7 +33,7 @@ select pg_temp.expect('profile created with lowercased username',
 select pg_temp.expect('profile keeps phone from sign-up',
   (select phone from public.profiles where id = 'a0000000-0000-0000-0000-00000000000a'), '+12065550100');
 select pg_temp.expect('OAuth sign-up without username gets a generated one',
-  (select username from public.profiles where id = 'b0000000-0000-0000-0000-00000000000b'), 'student_b000000000');
+  (select username from public.profiles where id = 'b0000000-0000-0000-0000-00000000000b'), 'student_b000000000000000000000');
 select pg_temp.expect('settings row created',
   (select theme::text from public.user_settings where student_id = 'b0000000-0000-0000-0000-00000000000b'), 'system');
 select pg_temp.expect('Ana has two login methods',
