@@ -28,6 +28,15 @@ export class FakeSyncServer {
       return;
     }
     this.tombstones.set(`${table}:${id}`, { table_name: table, row_id: id, revision: ++this.revision });
+    if (table === 'courses') {
+      // The cloud's foreign key: on delete set null (course_id), which is an edit of the item.
+      for (const item of this.rows.get('upcoming_items')!.values()) {
+        if (item.row.course_id === id) {
+          item.row = { ...item.row, course_id: null };
+          item.revision = ++this.revision;
+        }
+      }
+    }
     for (const child of CHILDREN[table] ?? []) {
       for (const [childId, { row }] of this.rows.get(child.table)!) {
         if (row[child.column] === id) this.remove(child.table, childId);

@@ -154,7 +154,7 @@ export default function ImportReportScreen() {
             </Section>
 
             {duplicates > 0 ? (
-              <Section footer="Replacing removes the old copy, including any forecasts you added to it.">
+              <Section footer="Replacing updates your class to match the report. Your forecasts are kept; work that is no longer in the report is removed.">
                 <SwitchRow
                   label={`Replace ${plural(duplicates, 'class', 'classes')} I already have`}
                   value={replace}

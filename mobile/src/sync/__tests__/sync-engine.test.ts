@@ -10,6 +10,7 @@ import {
   deleteCourse,
   eraseGradebook,
   getMeta,
+  importCourses,
   insertCourses,
   insertUpcoming,
   readCourses,
@@ -21,6 +22,7 @@ import {
 } from '@/db/gradebook-repo';
 import type { SqlDb } from '@/db/sql';
 import { computeCourseGrades } from '@/engine/grade-engine';
+import { parseReportLines } from '@/import/report-parser';
 import { FakeSyncServer } from '@/test-support/fake-sync-server';
 import { createTestDatabase } from '@/test-support/node-sqlite';
 
@@ -520,6 +522,64 @@ describe('an edit on one phone and a delete on another', () => {
       );
       expect((await findAssignment(phone.db, 'Quiz 2.2')).assignment.forecastScore).toBe(7);
       expect(await countPendingChanges(phone.db)).toBe(0);
+    }
+  });
+
+  for (const editFirst of [false, true]) {
+    it(`keeps the class's upcoming items filed under it (${editFirst ? 'edit' : 'delete'} reaches the cloud first)`, async () => {
+      const { a, b } = await twoPhones();
+      const before = (await readCourses(b.db))[0];
+      const linked = (await readUpcoming(b.db)).filter((u) => u.courseId === before.id).map((u) => u.id);
+      expect(linked.length).toBeGreaterThan(0);
+      const { assignment } = await findAssignment(b.db, 'Quiz 2.2');
+      await setForecast(b.db, assignment.id, 7);
+      await deleteCourse(a.db, before.id);
+      // Deleted here: the items show as unfiled until the class comes back.
+      expect((await readUpcoming(a.db)).filter((u) => u.courseId === before.id)).toEqual([]);
+      for (const phone of editFirst ? [b, a, b, a] : [a, b, a, b]) await phone.engine.sync();
+      for (const phone of [a, b]) {
+        const filed = (await readUpcoming(phone.db)).filter((u) => u.courseId === before.id).map((u) => u.id);
+        expect(filed.sort()).toEqual([...linked].sort());
+        expect(await countPendingChanges(phone.db)).toBe(0);
+      }
+    });
+  }
+
+  it('unfiles the items of a class that stays deleted, on both phones', async () => {
+    const { a, b } = await twoPhones();
+    const before = (await readCourses(b.db))[0];
+    await deleteCourse(a.db, before.id);
+    await settle(a, b);
+    for (const phone of [a, b]) {
+      expect((await readUpcoming(phone.db)).some((u) => u.courseId === before.id)).toBe(false);
+      const raw = await phone.db.all('select id from upcoming_items where course_id = ?', [before.id]);
+      expect(raw).toEqual([]);
+    }
+  });
+
+  it('re-importing a report on one phone does not duplicate a class edited on the other', async () => {
+    const server = new FakeSyncServer();
+    const ids = uuids();
+    const lines = (score: string) => ['Chem: P2', 'Quarter 1', 'Tests (100%)', `Test 1 ${score}`, 'Test 2 — / 10'];
+    const a = await device(server);
+    await attachAccount(a.db, 'ana');
+    await importCourses(a.db, parseReportLines(lines('8 / 10'), ids).courses, []);
+    await a.engine.sync();
+    const b = await device(server);
+    await attachAccount(b.db, 'ana');
+    await b.engine.sync();
+
+    const { assignment } = await findAssignment(b.db, 'Test 2');
+    await setForecast(b.db, assignment.id, 9);
+    const [old] = await readCourses(a.db);
+    await importCourses(a.db, parseReportLines(lines('10 / 10'), ids).courses, [old.id]);
+    await settle(a, b);
+
+    for (const phone of [a, b]) {
+      const courses = await readCourses(phone.db);
+      expect(courses.map((c) => c.name)).toEqual(['Chem: P2']);
+      expect((await findAssignment(phone.db, 'Test 1')).assignment.actualScore).toBe(10);
+      expect((await findAssignment(phone.db, 'Test 2')).assignment.forecastScore).toBe(9);
     }
   });
 

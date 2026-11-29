@@ -10,7 +10,7 @@ import { Button, TextField } from '@/components/ui';
 import { useCourse, useGradebook } from '@/data/gradebook-store';
 import type { GradeCategory, GradeCourse, GradePeriod } from '@/engine/types';
 import { confirmAction } from '@/lib/dialogs';
-import { numberText, validateCategory } from '@/lib/gradebook-form';
+import { categoryWeightHint, numberText, validateCategory } from '@/lib/gradebook-form';
 import { useSave } from '@/lib/use-save';
 
 type Params = {
@@ -59,9 +59,7 @@ function CategoryForm({
   const { saveCategory, deleteCategory } = useGradebook();
   const { busy, error, setError, save } = useSave();
   const weighted = course.gradingMode === 'weighted';
-  const otherWeights = period.categories
-    .filter((c) => c.id !== category?.id && c.weight !== null)
-    .reduce((sum, c) => sum + (c.weight ?? 0), 0);
+  const others = period.categories.filter((c) => c.id !== category?.id);
 
   const submit = () => {
     const result = validateCategory({ name, weight: weighted ? weight : '', dropLowest });
@@ -110,9 +108,7 @@ function CategoryForm({
             placeholder="40"
           />
           <ThemedText type="small" themeColor="textSecondary">
-            {otherWeights > 0
-              ? `The other categories in ${period.name} add up to ${otherWeights}%.`
-              : 'Leave it empty if you don’t know: categories with no weight count equally.'}
+            {categoryWeightHint(period.name, weight, others)}
           </ThemedText>
         </>
       ) : null}

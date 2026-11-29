@@ -27,10 +27,11 @@ goes through; "Edge cases" lists conditions the app must handle.
   2. Each course shows its current overall grade as a percent and a letter, using
      the grade engine (F07).
   3. Tapping a course opens Course detail (F03).
-  4. An import action (FAB / global "import from a screenshot") and access to
-     Settings are reachable from here.
-- **Edge cases:** A course with nothing graded shows `N/A` rather than `0%`. When
-  the gradebook is empty, an empty state offers "import" and "load sample."
+  4. "+ Add" opens Add grades (screenshot, saved report, or by hand); Settings is
+     a tab.
+- **Edge cases:** A course with nothing graded shows `—` rather than `0%`. When
+  the gradebook is empty, an empty state offers "Add grades" and "Load sample
+  grades."
 
 ## F03 — Course detail
 
@@ -43,8 +44,9 @@ goes through; "Edge cases" lists conditions the app must handle.
      their weights.
   3. Within a category, list assignments with name, due date, and score
      (`earned / max`, or `—` when ungraded).
-  4. Offer per-section "add from photo" (F04) and What-If editing (F08); show the
-     final-grade calculator (F09) and semester grades (F10).
+  4. Offer forecasts and What-If editing (F08), the "What do I need?" calculator
+     (F09) and semester grades (F10). Every category and assignment can be
+     edited or added here (F06).
 - **Edge cases:** Messy Schoology course titles (extra colons, repeated names,
   section codes) are displayed tolerantly. Ungraded items are excluded from the
   computed grade but still listed.
@@ -54,17 +56,19 @@ goes through; "Edge cases" lists conditions the app must handle.
 - **User goal:** Get my grades into the app quickly by photographing a grades
   screen.
 - **Expected behavior:**
-  1. The user starts import globally (from Grades home) or scoped to a section
-     (from Course detail).
+  1. The user starts import from Add grades → "Scan a screenshot". The class
+     must exist first (screenshot import adds assignments to it).
   2. The user takes or picks a photo; on-device OCR extracts the text.
   3. A cascade runs: (a) auto-detect the **class**; if uncertain, the user picks
      it; (b) auto-detect the **category/section**; if uncertain, the user picks
-     it. Each field shows status — green "auto-detected"/"set" vs amber "pick one."
-  4. Extracted rows (name + `earned/max`) are shown for the user to confirm/edit.
+     it. Each pick says whether it was matched from the picture or needs a choice.
+  4. Extracted rows (name + `earned/max`) are shown for the user to check before
+     saving. Work marked **Missing** counts as 0, as in Schoology; **Excused**
+     work does not count.
   5. On commit, the assignments are added and grades recompute (F07) and persist
      (F13).
-- **Edge cases:** OCR is mobile-only — on web/desktop the flow degrades to pasting
-  text. Headings cut off in the photo fall through to the manual class/category
+- **Edge cases:** OCR needs the full app build; in Expo Go and on the web the
+  screen says so. Headings cut off in the photo fall through to the manual class/category
   pick. A date in a row (e.g. `8/26`) must not be misread as a score. Low-quality
   OCR still lets the user correct every field before committing.
 
@@ -72,11 +76,16 @@ goes through; "Edge cases" lists conditions the app must handle.
 
 - **User goal:** Import my full, exact gradebook — with real weights — in one go.
 - **Expected behavior:**
-  1. From Settings, the user provides a saved Schoology **Grades** page (HTML
-     file) or pastes the page text.
+  1. From Add grades → "Import a saved report", the user picks a saved
+     Schoology **Grades** page (HTML file).
   2. The parser recovers the course → grading period → category → assignment
-     hierarchy, including per-level weights and exact scores.
+     hierarchy, including per-level weights and exact scores. **Missing** counts
+     as 0 and **Excused** does not count, as in Schoology.
   3. The imported courses appear on Grades home and persist (F13).
+  4. Importing a class that is already there can replace it: the class is
+     updated in place (same rows, so a second phone's unsent edits are not
+     duplicated), forecasts are kept, and work no longer in the report is
+     removed.
 - **Edge cases:** This path is the most accurate source of category weights.
   Parsing is best-effort text-grammar recovery; the user can still edit results.
   On mobile there is no one-tap structured export from Schoology, so screenshots
@@ -87,13 +96,18 @@ goes through; "Edge cases" lists conditions the app must handle.
 
 - **User goal:** Track a class the import paths don't cover, or build one by hand.
 - **Expected behavior:**
-  1. The user creates a new class (default sections such as Tests/Quizzes/
-     Homework).
-  2. The user adds sections/categories and assignments (name, earned, max).
+  1. The user creates a new class (name, teacher, weighted or total points) and
+     picks its grading periods from a preset (for example quarters with
+     semester exams). It starts with no categories.
+  2. The user adds categories (with weight and drop-lowest) and assignments
+     (name, earned, max, due date, excused, extra credit).
   3. Grades compute (F07) and persist (F13) exactly as for imported classes.
-- **Edge cases:** Photo/manual-built classes use default/points weighting; real
-  weighted categories come from the HTML report path (F05). Per-section weight
-  editing for manual classes is out of MVP.
+- **Edge cases:** Categories with no weight count equally, but only while no
+  category in the period has a weight: once one has a weight, a category without
+  one does not count. The category form says so before saving, and shows what the
+  other categories' weights add up to. A grading period's name and weight (for an
+  exam, its share of the semester) are edited with Edit period on the class
+  screen.
 
 ## F07 — Grade engine
 
@@ -102,11 +116,14 @@ goes through; "Edge cases" lists conditions the app must handle.
   1. Category grade = pooled points of graded items.
   2. Period grade = weight-normalized average of its categories that have grades.
   3. Course grade = weight-normalized average of its periods that have grades.
+     A course with semester exams instead averages its semester grades; a
+     semester grade is its graded quarters averaged, blended with the exam by
+     the exam's weight (default 20%).
   4. Applies excused/ungraded exclusion, extra credit, drop-lowest, and a US +/-
-     letter scale.
+     letter scale. Work imported as **Missing** is a 0, as in Schoology.
 - **Edge cases:** Weights are normalized over only the present (graded) buckets,
   so an ungraded category/period does not drag the grade down. A course with no
-  graded work returns `N/A`. Points-based and weighted classes are both supported.
+  graded work shows `—`. Points-based and weighted classes are both supported.
 
 ## F08 — What-If grades
 
@@ -137,9 +154,11 @@ goes through; "Edge cases" lists conditions the app must handle.
 - **Expected behavior:**
   1. For a course with semester structure, compute **midterm = Q1 + Q2 + midterm
      exam** and **final = Q3 + Q4 + final exam**.
-  2. The two quarters count 50/50 against each other; the exam blends by weight
-     (default 20%), present-weight normalized.
-  3. The user can enter/edit each exam's score, max, and weight; grades recompute.
+  2. The graded quarters count equally against each other (with only Q1 graded,
+     Q1 is the whole quarters part); the exam blends by its weight (default
+     20%), present-weight normalized.
+  3. The user can enter/edit each exam's score and max (as an assignment) and its
+     weight (Edit period on the class screen); grades recompute.
 - **Edge cases:** An exam not yet taken drops out (quarters keep full weight). A
   semester with no graded quarters falls back to just the exam. Term membership is
   inferred from the quarter when not explicit.
@@ -149,7 +168,7 @@ goes through; "Edge cases" lists conditions the app must handle.
 - **User goal:** See what's coming due without opening Schoology.
 - **Expected behavior:**
   1. In Settings, the user connects their Schoology **iCal feed** URL.
-  2. The app fetches the feed, keeps assignment events due from today onward, and
+  2. The app fetches the feed, keeps events due from a week ago to six months ahead, and
      matches each to the owning class by title where possible.
   3. An agenda groups items by day; tapping one opens the assignment in Schoology.
 - **Edge cases:** The feed does **not** name the owning class, so unmatched items

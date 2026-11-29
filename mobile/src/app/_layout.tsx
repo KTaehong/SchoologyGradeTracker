@@ -51,6 +51,7 @@ function ThemedNavigation() {
           <Stack.Screen name="final-grade" options={{ title: 'Grade calculator', presentation: 'modal' }} />
           <Stack.Screen name="course-form" options={{ title: 'Class', presentation: 'modal' }} />
           <Stack.Screen name="category-form" options={{ title: 'Category', presentation: 'modal' }} />
+          <Stack.Screen name="period-form" options={{ title: 'Grading period', presentation: 'modal' }} />
           <Stack.Screen name="assignment-form" options={{ title: 'Assignment', presentation: 'modal' }} />
         </Stack.Protected>
       </Stack>

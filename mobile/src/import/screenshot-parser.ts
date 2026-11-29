@@ -198,6 +198,13 @@ export function parseScreenshot(lines: string[]): ParsedScreenshot {
     } else if (statusAtEnd) {
       inlineScore = scoreOnly(statusAtEnd[1]);
       title = cleanTitle(restClean.slice(0, statusAtEnd.index));
+      // "Quiz 2 — / 10 Missing": keep the points possible next to the word.
+      const before = FRACTION_AT_END.exec(title);
+      const points = before ? readScore(before[1], before[2]) : null;
+      if (before && points && inlineScore) {
+        inlineScore = { ...inlineScore, max: points.max, text: `${points.text} ${inlineScore.text}` };
+        title = cleanTitle(title.slice(0, before.index));
+      }
     }
     if (!title) {
       if (inlineScore) {

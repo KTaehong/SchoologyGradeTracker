@@ -138,7 +138,7 @@ function takeDate(line: string): { date: string | null; rest: string } {
   return { date, rest: line.replace(m[0], ' ') };
 }
 
-/** The grade on the line; `earned` is `null` for "Excused / 10" or "Missing / 10". */
+/** The grade on the line; `earned` is `null` for "Excused / 10", "Missing / 10" or "— / 10". */
 function lastScore(line: string): { match: string; index: number; earned: string | null; max: string } | null {
   let found: RegExpExecArray | null = null;
   SCORE.lastIndex = 0;
@@ -274,8 +274,14 @@ export function parseReportLines(lines: string[], newId: () => string): ReportSu
       const excused = EXCUSED.test(rest);
       // Rounded to cents like the cloud, so a sync does not change what is shown.
       const max = score ? toCents(Math.min(Number(score.max), MAX_SCORE)) : 0;
+      // Schoology counts work marked Missing as 0 until the teacher grades it.
+      const missing = !excused && MISSING.test(rest);
       const earned =
-        score?.earned && !/^[-–—]+$/.test(score.earned) ? toCents(Math.min(Number(score.earned), MAX_SCORE)) : null;
+        score?.earned && !/^[-–—]+$/.test(score.earned)
+          ? toCents(Math.min(Number(score.earned), MAX_SCORE))
+          : missing
+            ? 0
+            : null;
       // No points possible and nothing earned (a row with only a due date, or
       // "— / 0"): it cannot change a grade, and the cloud cannot store it.
       if (max <= 0 && !(earned !== null && earned > 0)) continue;

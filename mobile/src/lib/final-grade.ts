@@ -2,7 +2,7 @@
  * "What do I need on this to reach my target?" (F09): the choices and the
  * answer's wording. The math is requiredScore in src/engine/grade-engine.ts.
  */
-import type { RequiredScore } from '@/engine/grade-engine';
+import { coursePercent, requiredScore, type RequiredScore } from '@/engine/grade-engine';
 import type { GradeCourse } from '@/engine/types';
 
 import { formatNumber } from './format-grade';
@@ -40,6 +40,30 @@ export function parseTarget(text: string): FormResult<number> {
     return { ok: false, error: 'Enter a target of 150% or less.' };
   }
   return { ok: true, value };
+}
+
+/**
+ * The score needed on `itemId` to reach `target`, or `null` when that work
+ * cannot change the course grade (for example its category has no weight while
+ * the others have one, or its period does not count), so the answer is not a
+ * misleading "not possible".
+ */
+export function solveFor(
+  course: GradeCourse,
+  itemId: string,
+  target: number,
+  useForecasts: boolean,
+): RequiredScore | null {
+  const item = course.periods
+    .flatMap((p) => p.categories.flatMap((c) => c.assignments))
+    .find((a) => a.id === itemId);
+  if (!item) return null;
+  const at = (score: number) =>
+    coursePercent(course, { projected: useForecasts, override: { assignmentId: itemId, score } });
+  if (at(0) === at(item.maxScore)) {
+    return null;
+  }
+  return requiredScore(course, itemId, target, useForecasts);
 }
 
 /** The answer in words. */

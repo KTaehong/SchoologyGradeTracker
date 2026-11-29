@@ -8,9 +8,8 @@ import { PeriodPicker } from '@/components/period-picker';
 import { ThemedText } from '@/components/themed-text';
 import { Button, Section, SwitchRow, TextField } from '@/components/ui';
 import { useCourse, useGradebook } from '@/data/gradebook-store';
-import { requiredScore } from '@/engine/grade-engine';
 import type { GradeCourse } from '@/engine/types';
-import { calculatorItems, describeRequired, parseTarget } from '@/lib/final-grade';
+import { calculatorItems, describeRequired, parseTarget, solveFor } from '@/lib/final-grade';
 
 /** "What do I need on the final?" (F09). Computed on this phone as the student types. */
 export default function FinalGradeScreen() {
@@ -76,7 +75,7 @@ function Calculator({ course }: { course: GradeCourse }) {
       </Section>
       {parsed.ok ? (
         <ThemedText accessibilityLiveRegion="polite">
-          {describeRequired(requiredScore(course, item.id, parsed.value, useForecasts), item, parsed.value)}
+          {describeRequired(solveFor(course, item.id, parsed.value, useForecasts), item, parsed.value)}
         </ThemedText>
       ) : (
         <FormError error={parsed.error} />

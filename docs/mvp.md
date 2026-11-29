@@ -18,15 +18,15 @@ Each feature has a stable ID (`F01`…) used for cross-reference in
 | ID | Name | What it does |
 |----|------|--------------|
 | **F01** | Onboarding | First run: create a private account or sign in (email, Google, Apple). No Schoology password or API key is ever needed. |
-| **F02** | Grades home | Main screen: the list of the student's courses, each with its current computed grade (percent + letter) or `N/A` when nothing is graded. |
+| **F02** | Grades home | Main screen: the list of the student's courses, each with its current computed grade (percent + letter) or `—` when nothing is graded. |
 | **F03** | Course detail | A course's grading periods → categories/sections → assignments, with the overall course grade and each level's weighting. |
 | **F04** | Import from screenshot (OCR) | Take/pick a photo of a grades page; on-device OCR reads it and a cascade auto-sorts it into a class, then a category, falling back to a manual pick when it can't. Rows are confirmed/edited, then committed. |
-| **F05** | Import from saved report | Import a saved Schoology **Grades** page (HTML file or pasted text); the parser recovers course → period → category → assignment structure with exact scores and weights. |
+| **F05** | Import from saved report | Import a saved Schoology **Grades** page (HTML file); the parser recovers course → period → category → assignment structure with exact scores and weights. |
 | **F06** | Manual entry | Create a class, add sections/categories, and add assignments by hand — works with zero import. |
-| **F07** | Grade engine | On-device calculation matching Schoology: weighted **and** points-based grading, present-weight normalization, excused/ungraded exclusion, extra credit, drop-lowest, and a US +/- letter scale. |
+| **F07** | Grade engine | On-device calculation matching Schoology: weighted **and** points-based grading, present-weight normalization, excused/ungraded exclusion, Missing counts as 0 (as in Schoology), extra credit, drop-lowest, and a US +/- letter scale. |
 | **F08** | What-If grades | Edit or add hypothetical scores locally and see the course grade recompute instantly, without changing imported data. |
 | **F09** | Final-grade calculator | "What do I need on the final (or any remaining item) to reach a target grade?" — solved locally. |
-| **F10** | Semester (midterm/final) grades | Compute midterm = Q1+Q2+midterm exam and final = Q3+Q4+final exam; quarters count 50/50, the exam blends by weight (default 20%), present-weight normalized. Exam scores/weights are editable. |
+| **F10** | Semester (midterm/final) grades | Compute midterm = Q1+Q2+midterm exam and final = Q3+Q4+final exam; the graded quarters count equally, the exam blends by its weight (default 20%), present-weight normalized. Exam scores and weights are editable (Edit period on the class screen). |
 | **F11** | Upcoming assignments | Subscribe to the student's Schoology **iCal feed**; show an agenda of what's due, matched to the owning class where possible, tappable through to Schoology. |
 | **F12** | Theme / dark mode | Light and dark themes. |
 | **F13** | On-device persistence | All grades are stored locally (offline-first). A signed-in student stays signed in, and the app works fully with no network. |

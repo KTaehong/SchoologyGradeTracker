@@ -91,6 +91,10 @@ export async function markPushed(
       if (notSaved.has(`${row.table}:${row.id}`)) continue;
       await db.run(`update ${row.table} set dirty = 0 where id = ? and dirty = ?`, [row.id, row.dirty]);
     }
+    // The cloud cleared these links when the class was deleted (on delete set null).
+    await db.run(
+      'update upcoming_items set course_id = null where course_id in (select id from courses where deleted = 1 and dirty = 0)',
+    );
     for (const table of SYNC_TABLES) {
       await db.run(`delete from ${table} where deleted = 1 and dirty = 0`);
     }
@@ -139,6 +143,9 @@ async function markWithParents(db: SqlDb, table: SyncTable, id: string): Promise
 }
 
 async function hardDelete(db: SqlDb, table: SyncTable, id: string): Promise<void> {
+  if (table === 'courses') {
+    await db.run('update upcoming_items set course_id = null where course_id = ?', [id]);
+  }
   for (const child of CHILDREN[table] ?? []) {
     const rows = await db.all<{ id: string }>(`select id from ${child.table} where ${child.column} = ?`, [id]);
     for (const row of rows) {
@@ -183,7 +190,8 @@ function sameValue(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   // Timestamps: "…T00:00:00.000Z" here, "…T00:00:00+00:00" from Postgres.
   const [x, y] = [String(a), String(b)];
-  return /^\d{4}-\d{2}-\d{2}T/.test(x) && /^\d{4}-\d{2}-\d{2}T/.test(y) && Date.parse(x) === Date.parse(y);
+  const [tx, ty] = [parseTime(x), parseTime(y)];
+  return Number.isFinite(tx) && tx === ty;
 }
 
 /**
@@ -254,8 +262,27 @@ async function restoreWhole(db: SqlDb, table: SyncTable, id: string, restored: S
  */
 function editedLater(remote: unknown, local: string | null): boolean {
   if (typeof remote !== 'string' || local === null) return false;
-  const [r, l] = [Date.parse(remote), Date.parse(local)];
+  const [r, l] = [parseTime(remote), parseTime(local)];
   return Number.isFinite(r) && Number.isFinite(l) && r > l;
+}
+
+/**
+ * Milliseconds since 1970 for an ISO time as Postgres or this phone writes it
+ * ("2026-11-28 12:00:00.123456+00", "…T12:00:00.123Z"). Postgres sends six
+ * decimals and a short offset, which not every JavaScript engine reads, so the
+ * text is put in the one form every engine must read first. NaN if it is not a time.
+ */
+export function parseTime(text: string): number {
+  const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)(?:\.(\d+))?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$/i.exec(
+    text.trim(),
+  );
+  if (!m) return NaN;
+  const [, date, clock, fraction = '', zone = 'Z'] = m;
+  const seconds = clock.length === 5 ? `${clock}:00` : clock;
+  const millis = (fraction + '000').slice(0, 3);
+  const offset =
+    zone.toUpperCase() === 'Z' ? 'Z' : zone.length === 3 ? `${zone}:00` : zone.includes(':') ? zone : `${zone.slice(0, 3)}:${zone.slice(3)}`;
+  return Date.parse(`${date}T${seconds}.${millis}${offset}`);
 }
 
 /**
@@ -284,6 +311,14 @@ export async function applyRemoteChanges(
   await db.transaction(async () => {
     await check?.();
     const restored = await undoDeletesEditedElsewhere(db, pull);
+    // Classes another device deleted that this phone keeps (unsent edits inside).
+    // The cloud cleared their upcoming items' link; this phone keeps it and sends it back.
+    const keptCourses = new Set<string>();
+    for (const deletion of pull.deleted) {
+      if (deletion.table_name === 'courses' && (await hasUnsentEdits(db, 'courses', deletion.row_id))) {
+        keptCourses.add(deletion.row_id);
+      }
+    }
     for (const table of SYNC_TABLES) {
       const columns = COLUMNS[table];
       const upsert = `insert into ${table} (${columns.join(', ')}, dirty, deleted)
@@ -318,6 +353,19 @@ export async function applyRemoteChanges(
             [String(row.external_uid), String(row.id)],
           );
           if (twin) {
+            continue;
+          }
+        }
+        if (table === 'upcoming_items' && (row.course_id === null || row.course_id === undefined)) {
+          const linked = await first<{ course_id: string | null }>(
+            db,
+            'select course_id from upcoming_items where id = ?',
+            [String(row.id)],
+          );
+          if (linked?.course_id && keptCourses.has(linked.course_id)) {
+            await db.run(upsert, columns.map((c) => toSql(c, c === 'course_id' ? linked.course_id : row[c])));
+            await db.run('update upcoming_items set dirty = 1 where id = ?', [String(row.id)]);
+            applied++;
             continue;
           }
         }
