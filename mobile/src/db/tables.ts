@@ -12,11 +12,14 @@ export const SYNC_TABLES = [
 
 export type SyncTable = (typeof SYNC_TABLES)[number];
 
-/** The data columns of each table (not the `dirty` / `deleted` sync columns). */
+/**
+ * The data columns of each table (not the `dirty` / `deleted` sync columns).
+ * `edited_at` is when a phone last changed the row (db/schema.ts).
+ */
 export const COLUMNS: Record<SyncTable, readonly string[]> = {
-  courses: ['id', 'name', 'teacher', 'grading_mode', 'position', 'source', 'archived_at'],
-  grading_periods: ['id', 'course_id', 'name', 'kind', 'semester', 'weight', 'position'],
-  categories: ['id', 'period_id', 'name', 'weight', 'drop_lowest', 'position'],
+  courses: ['id', 'name', 'teacher', 'grading_mode', 'position', 'source', 'archived_at', 'edited_at'],
+  grading_periods: ['id', 'course_id', 'name', 'kind', 'semester', 'weight', 'position', 'edited_at'],
+  categories: ['id', 'period_id', 'name', 'weight', 'drop_lowest', 'position', 'edited_at'],
   assignments: [
     'id',
     'category_id',
@@ -30,8 +33,9 @@ export const COLUMNS: Record<SyncTable, readonly string[]> = {
     'is_placeholder',
     'source',
     'position',
+    'edited_at',
   ],
-  upcoming_items: ['id', 'course_id', 'external_uid', 'title', 'due_at', 'url'],
+  upcoming_items: ['id', 'course_id', 'external_uid', 'title', 'due_at', 'url', 'edited_at'],
 };
 
 /** Stored as 0/1 in SQLite, sent as true/false to the server. */

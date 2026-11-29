@@ -125,11 +125,30 @@ message to the student's *other* devices via the Expo Push API.
 
 ## Conflicts
 
-**Last write wins, per row.** Because a sync pulls before it pushes, and a
-pulled row never overwrites a row the phone has not pushed yet, the most recent
-unsynced edit on a phone wins. Two phones editing the *same* assignment offline
-→ the one that syncs last wins. For a one-student gradebook this is rare and
-easy to understand; field-by-field merging is not worth the complexity now.
+**The newest edit wins, per row.** Every synced row carries `edited_at`: when
+it was last changed on a phone, by that phone's clock (set by triggers in
+`mobile/src/db/schema.ts`; stored and returned by `push_changes` /
+`pull_changes`, migration `20261128001400_newest_edit_wins.sql`). A sync pulls
+before it pushes. When a pulled row meets an edit of the same row that this
+phone has not pushed yet, the two times are compared: if the other device's
+edit is newer, the pulled row replaces this phone's edit; otherwise this
+phone's edit is kept and pushed. So two phones editing the *same* assignment
+offline end with the edit that was made last, whichever phone syncs last.
+Different rows never meet, so edits of different assignments both survive.
+The whole row wins, not single fields; field-by-field merging is not worth the
+complexity for a one-student gradebook.
+
+A change that arrives with no phone time gets the server's time (trigger
+`stamp_edited_at`): a push from an older app version, or an edit made in the
+cloud itself (the grade API functions, the sample gradebook). Resending a row
+unchanged keeps its time. The check "is this pulled row my own push coming
+back?" (an edit beats a delete, below) compares the data columns only, so a
+time the server added does not count as someone else's edit.
+
+Limits: the times come from the phones' clocks, so a phone whose clock is far
+off can win (or lose) wrongly. A row edited on this phone before the update
+that added `edited_at`, or a cloud row saved before migration 14, has no time
+(null); for those the old rule holds and the phone that syncs last wins.
 
 **A late request never overwrites a newer edit.** Each push carries the
 revision of the pull just before it (`push_changes(p_changes, p_base)`). A row
@@ -144,7 +163,7 @@ holds for late deletes too. A pushed delete that matches nothing in the cloud
 create is refused instead of bringing the row back. This matters for a push that timed out
 (the app stops waiting after 60 seconds and cancels the request) but reached the
 server anyway: its pull is old, so it cannot replace what was saved since.
-Older app versions send no `p_base` and keep plain last-write-wins
+Older app versions send no `p_base` and keep plain last-sync-wins
 (migration `20261126001100_sync_conflicts_and_cleanup.sql`).
 
 Other cases:

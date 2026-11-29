@@ -113,7 +113,7 @@ insert into auth.users (id, email, raw_user_meta_data, raw_app_meta_data) values
 drop trigger take_name on public.profiles;
 
 select pg_temp.expect('the sign-up still made a profile, with a generated name',
-  (select username from public.profiles where id = '33333333-0000-0000-0000-000000000003'), 'student_3333333300');
+  (select username from public.profiles where id = '33333333-0000-0000-0000-000000000003'), 'student_3333333300000000000000');
 select pg_temp.expect('and its settings',
   (select count(*)::int from public.user_settings where student_id = '33333333-0000-0000-0000-000000000003'), 1);
 

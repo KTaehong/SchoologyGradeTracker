@@ -389,7 +389,8 @@ describeCloud('sync with the real server', () => {
     await b.sync();
     const item = (await readCourses(a.db))[0].periods[0].categories[0].assignments[0];
     await updateAssignment(a.db, item.id, { ...item, actualScore: 70 });
-    await updateAssignment(b.db, item.id, { ...item, actualScore: 75 });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await updateAssignment(b.db, item.id, { ...item, actualScore: 75 }); // the newer edit
 
     // B's push lands right after A's pull.
     const real = server.transport(student);
@@ -411,12 +412,16 @@ describeCloud('sync with the real server', () => {
     await engine.sync();
     expect(engine.getStatus()).toMatchObject({ state: 'idle', pending: 0, error: null });
     await b.sync();
-    // A synced last, so A's score wins on both phones and in the cloud.
+    // A synced last, but B's edit is newer (edited_at, migration 14), so B's
+    // score wins on both phones and in the cloud.
     for (const db of [a.db, b.db]) {
       expect(
         (await readCourses(db))[0].periods[0].categories[0].assignments.find((x) => x.id === item.id)?.actualScore,
-      ).toBe(70);
+      ).toBe(75);
     }
+    expect(await server.query('select actual_score::float as s from public.assignments where id = $1', [item.id])).toEqual([
+      { s: 75 },
+    ]);
   });
 
   it('lets a phone delete a class it edited itself before', async () => {
@@ -430,6 +435,30 @@ describeCloud('sync with the real server', () => {
     const item = course.periods[0].categories[0].assignments[0];
     await updateAssignment(a.db, item.id, { ...item, title: 'Regraded' });
     await a.sync();
+    await deleteCourse(a.db, course.id);
+    await a.sync();
+    await a.sync();
+    expect((await readCourses(a.db)).some((c) => c.id === course.id)).toBe(false);
+    expect(await server.query('select count(*)::int as n from public.courses where id = $1', [course.id])).toEqual([{ n: 0 }]);
+  });
+
+  it('lets a phone delete rows saved before edited_at, after the server gave them a time', async () => {
+    // Rows from before the update have no time; the server stamps its own when
+    // they are pushed (migration 14). Coming back with a time is still the
+    // phone's own push, so it must not undo the delete.
+    const student = await newStudent();
+    const a = await phone(student);
+    await insertCourses(a.db, createSampleGradebook(randomUUID, new Date(2026, 9, 6)).courses, 'manual');
+    for (const t of ['courses', 'grading_periods', 'categories', 'assignments', 'upcoming_items']) {
+      await a.db.run(`update ${t} set edited_at = null`);
+    }
+    await a.sync();
+    const course = (await readCourses(a.db))[0];
+    expect(
+      await server.query('select count(*)::int as n from public.courses where id = $1 and edited_at is not null', [
+        course.id,
+      ]),
+    ).toEqual([{ n: 1 }]);
     await deleteCourse(a.db, course.id);
     await a.sync();
     await a.sync();

@@ -193,6 +193,9 @@ function sameValue(a: unknown, b: unknown): boolean {
  * the whole of what was deleted with it (from the top-most deleted parent down),
  * so the class does not come back half empty. A pulled row with the same values
  * is this phone's own earlier push coming back, so that delete stands.
+ * `edited_at` is not compared: the server may have given this phone's own push
+ * a time (a row saved before edited_at existed), and an edit elsewhere always
+ * changes a data column too.
  *
  * Returns the restored rows as `table:id`.
  */
@@ -209,7 +212,7 @@ async function undoDeletesEditedElsewhere(db: SqlDb, pull: ChangeSet): Promise<S
       );
       if (!local) continue;
       const mine = toWire(table, local);
-      if (COLUMNS[table].every((c) => sameValue(mine[c], row[c]))) continue;
+      if (COLUMNS[table].every((c) => c === 'edited_at' || sameValue(mine[c], row[c]))) continue;
 
       // Climb to the top-most parent that was deleted here too.
       let [top, topId] = [table, id] as [SyncTable, string];
@@ -245,9 +248,21 @@ async function restoreWhole(db: SqlDb, table: SyncTable, id: string, restored: S
 }
 
 /**
- * Saves rows pulled from the cloud. A row changed on this phone and not pushed
- * yet keeps the phone's version: it is pushed next, so the last phone to sync
- * wins (docs/sync.md).
+ * Whether the cloud's copy of a row was edited after this phone's unsent edit
+ * (both `edited_at`, by each phone's clock). Rows without a time (saved by an
+ * older app version) never count as later, so the old rule holds for them.
+ */
+function editedLater(remote: unknown, local: string | null): boolean {
+  if (typeof remote !== 'string' || local === null) return false;
+  const [r, l] = [Date.parse(remote), Date.parse(local)];
+  return Number.isFinite(r) && Number.isFinite(l) && r > l;
+}
+
+/**
+ * Saves rows pulled from the cloud. When a row was changed both on this phone
+ * (not pushed yet) and on another device, the newer edit wins (`edited_at`):
+ * an older edit here is replaced by the pulled row, a newer one is kept and
+ * pushed next (docs/sync.md).
  *
  * An edit beats a delete: when another device deleted a class (or a period or
  * category) and this phone has unsent edits anywhere in it, all of it is kept
@@ -277,12 +292,20 @@ export async function applyRemoteChanges(
           ${columns.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`).join(', ')},
           dirty = 0, deleted = 0`;
       for (const row of pull[table] ?? []) {
-        const local = await first<{ dirty: number }>(db, `select dirty from ${table} where id = ?`, [
-          String(row.id),
-        ]);
+        const local = await first<{ dirty: number; deleted: number; edited_at: string | null }>(
+          db,
+          `select dirty, deleted, edited_at from ${table} where id = ?`,
+          [String(row.id)],
+        );
         // A restored row takes the other device's edit; the rest of what was
-        // restored stays unsent and is pushed back as it is.
-        if (local && local.dirty > 0 && !restored.has(`${table}:${String(row.id)}`)) {
+        // restored stays unsent and is pushed back as it is. Otherwise an
+        // unsent edit here is kept unless the other device's edit is newer.
+        if (
+          local &&
+          local.dirty > 0 &&
+          !restored.has(`${table}:${String(row.id)}`) &&
+          !(local.deleted === 0 && editedLater(row.edited_at, local.edited_at))
+        ) {
           continue;
         }
         if (table === 'upcoming_items' && row.external_uid) {

@@ -54,6 +54,9 @@ async function loadSample(db: SqlDb, source: 'sample' | 'manual' = 'manual') {
 
 const titles = async (db: SqlDb) => (await readCourses(db)).map((c) => c.name);
 
+/** Waits past the next millisecond, so two edits get different `edited_at` times. */
+const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
+
 const findAssignment = async (db: SqlDb, title: string) => {
   for (const c of await readCourses(db))
     for (const p of c.periods)
@@ -247,6 +250,75 @@ describe('sync', () => {
 
     expect((await findAssignment(phone.db, 'Quiz 2.2')).assignment.forecastScore).toBe(8);
     expect((await findAssignment(tablet.db, 'Quiz 2.2')).assignment.forecastScore).toBe(8);
+  });
+
+  it('the newer edit wins even when the phone with the older one syncs last (L11)', async () => {
+    const phone = await device(server);
+    await loadSample(phone.db);
+    await attachAccount(phone.db, 'ana');
+    await phone.engine.sync();
+    const tablet = await device(server);
+    await attachAccount(tablet.db, 'ana');
+    await tablet.engine.sync();
+
+    const id = (await findAssignment(phone.db, 'Quiz 2.2')).assignment.id;
+    await setForecast(tablet.db, id, 5); // Monday, offline
+    await tick();
+    await setForecast(phone.db, id, 8); // Tuesday
+    await phone.engine.sync();
+    await tablet.engine.sync(); // Wednesday: the tablet syncs last, with the older edit
+
+    expect((await findAssignment(tablet.db, 'Quiz 2.2')).assignment.forecastScore).toBe(8);
+    expect(tablet.engine.getStatus()).toMatchObject({ state: 'idle', pending: 0 });
+    await phone.engine.sync();
+    expect((await findAssignment(phone.db, 'Quiz 2.2')).assignment.forecastScore).toBe(8);
+  });
+
+  it('keeps the old rule (last sync wins) for a cloud row with no edit time', async () => {
+    const phone = await device(server);
+    await loadSample(phone.db);
+    await attachAccount(phone.db, 'ana');
+    await phone.engine.sync();
+    const tablet = await device(server);
+    await attachAccount(tablet.db, 'ana');
+    await tablet.engine.sync();
+
+    const id = (await findAssignment(phone.db, 'Quiz 2.2')).assignment.id;
+    await setForecast(tablet.db, id, 5);
+    await tick();
+    await setForecast(phone.db, id, 8);
+    await phone.engine.sync();
+    // As if an older app version had sent the phone's edit: no edited_at.
+    server.rows.get('assignments')!.get(id)!.row.edited_at = null;
+    await tablet.engine.sync();
+
+    expect((await findAssignment(tablet.db, 'Quiz 2.2')).assignment.forecastScore).toBe(5);
+    await phone.engine.sync();
+    expect((await findAssignment(phone.db, 'Quiz 2.2')).assignment.forecastScore).toBe(5);
+  });
+
+  it('keeps an unsent edit made before the update (no time) against a pulled row with a time', async () => {
+    const phone = await device(server);
+    await loadSample(phone.db);
+    await attachAccount(phone.db, 'ana');
+    await phone.engine.sync();
+    const tablet = await device(server);
+    await attachAccount(tablet.db, 'ana');
+    await tablet.engine.sync();
+
+    const id = (await findAssignment(phone.db, 'Quiz 2.2')).assignment.id;
+    await setForecast(tablet.db, id, 5);
+    // As if this edit was made by the app version before edited_at existed.
+    await tablet.db.run('update assignments set edited_at = null where id = ?', [id]);
+    await tick();
+    await setForecast(phone.db, id, 8);
+    await phone.engine.sync();
+    await tablet.engine.sync();
+
+    // The old rule: the tablet syncs last and its edit is kept.
+    expect((await findAssignment(tablet.db, 'Quiz 2.2')).assignment.forecastScore).toBe(5);
+    await phone.engine.sync();
+    expect((await findAssignment(phone.db, 'Quiz 2.2')).assignment.forecastScore).toBe(5);
   });
 
   it('erasing on one phone erases on the other', async () => {
