@@ -26,7 +26,7 @@ function scoreLabel(row: ParsedRow): string {
   if (row.status === 'graded') {
     return `${row.earned} / ${row.max}`;
   }
-  const word = { missing: 'Missing', excused: 'Excused', ungraded: 'Not graded' }[row.status];
+  const word = { missing: 'Missing, counts as 0', excused: 'Excused', ungraded: 'Not graded' }[row.status];
   return row.max === null ? word : `${word} (out of ${row.max})`;
 }
 

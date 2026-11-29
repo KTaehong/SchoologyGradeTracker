@@ -15,6 +15,7 @@ import {
   updateAssignment,
   updateCategory,
   updateCourse,
+  updatePeriod,
   type AssignmentFields,
 } from '@/db/gradebook-repo';
 import type { SqlDb } from '@/db/sql';
@@ -180,6 +181,34 @@ describe('manual entry (F06)', () => {
     const [course] = await readCourses(db);
     expect(course.periods[0].categories[0].assignments).toEqual([]);
     await expect(deleteAssignment(db, id)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('changes a grading period, so an exam can count more or less than 20%', async () => {
+    const courseId = await addCourse(
+      db,
+      newId,
+      { name: 'Chemistry', teacher: null, gradingMode: 'weighted' },
+      PERIOD_PRESETS[2].periods,
+    );
+    const [q1, , midterm] = (await readCourses(db))[0].periods;
+    const tests = newId();
+    const exam = newId();
+    await addCategory(db, tests, q1.id, { name: 'Tests', weight: null, dropLowest: 0 });
+    await addCategory(db, exam, midterm.id, { name: 'Exam', weight: null, dropLowest: 0 });
+    await addAssignment(db, newId(), tests, graded('Test', 100, 100));
+    await addAssignment(db, newId(), exam, graded('Midterm', 50, 100));
+    // Default 20%: 0.8 · 100 + 0.2 · 50 = 90.
+    expect(computeCourseGrades((await readCourses(db))[0]).current.percent).toBe(90);
+
+    await updatePeriod(db, midterm.id, { name: 'Midterm exam', weight: 40 });
+    const [course] = await readCourses(db);
+    expect(course.id).toBe(courseId);
+    expect(course.periods[2]).toMatchObject({ name: 'Midterm exam', weight: 40 });
+    // 0.6 · 100 + 0.4 · 50 = 80.
+    expect(computeCourseGrades(course).current.percent).toBe(80);
+    const unsent = await db.all('select id from grading_periods where id = ? and dirty > 0', [midterm.id]);
+    expect(unsent).toHaveLength(1);
+    await expect(updatePeriod(db, 'missing', { name: 'X', weight: null })).rejects.toBeInstanceOf(NotFoundError);
   });
 
   it('deletes a whole class, leaving its upcoming items unfiled', async () => {

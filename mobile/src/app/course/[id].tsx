@@ -11,6 +11,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button, Row, Section } from '@/components/ui';
 import { useCourse, useCourseGrades, useGradebook } from '@/data/gradebook-store';
+import { DEFAULT_EXAM_WEIGHT } from '@/engine/grade-engine';
 import type { GradeAssignment, GradeCourse } from '@/engine/types';
 import { formatDueDate } from '@/lib/due-date';
 import { formatGrade, formatNumber, formatPercent, formatPoints } from '@/lib/format-grade';
@@ -68,7 +69,7 @@ function CourseDetail({ course, raw }: { course: CourseGrades; raw: GradeCourse 
         <ForecastSection course={course} />
 
         {course.semesters.some((s) => s.projectedPercent !== null) ? (
-          <Section title="Semesters" footer="Quarters count 50/50, blended with the exam by its weight.">
+          <Section title="Semesters" footer="The graded quarters count equally, blended with the exam by its weight.">
             {course.semesters.map((s) => (
               <Row
                 key={s.semester}
@@ -116,6 +117,13 @@ function PeriodDetail({
       <ThemedText type="small" themeColor="textSecondary">
         Projected {formatPercent(period.projectedPercent)}
       </ThemedText>
+      <Row
+        label={`Edit ${period.name}`}
+        detail={periodWeightLabel(period)}
+        onPress={() =>
+          router.push({ pathname: '/period-form', params: { courseId, periodId: period.periodId } })
+        }
+      />
       {period.categories.length === 0 ? (
         <EmptyState
           title="No categories yet"
@@ -176,6 +184,14 @@ function PeriodDetail({
       />
     </>
   );
+}
+
+/** What the period's weight means, as the course screen shows it. */
+function periodWeightLabel(period: PeriodGrades): string {
+  if (period.kind === 'semester_exam') {
+    return `Name, and how much the exam counts (now ${period.weight ?? DEFAULT_EXAM_WEIGHT}%)`;
+  }
+  return period.weight === null ? 'Name and weight (no weight set)' : `Name and weight (now ${period.weight}%)`;
 }
 
 function assignmentScore(a: GradeAssignment): string {

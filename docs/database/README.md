@@ -252,8 +252,9 @@ repeats the same rules in SQL functions so grades can be queried and checked:
 - **Period**: in a weighted course, the weighted average of the categories that
   have grades, with weights re-normalized over those categories only. In a
   points course, all points pooled.
-- **Semester (F10)** = the semester's graded quarters averaged 50/50, blended
-  with the exam by its weight (default 20%). A missing exam drops out.
+- **Semester (F10)** = the semester's graded quarters averaged (each counts
+  equally), blended with the exam by its weight (default 20%). A missing exam
+  drops out.
 - **Course** = the weighted average of graded periods. For courses with
   semester exams, it is the average of the semester grades instead.
 - **Letter** from `grading_scale_bands`, using the default US +/- scale unless

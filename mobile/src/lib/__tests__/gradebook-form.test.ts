@@ -1,6 +1,13 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { numberText, validateAssignment, validateCategory, validateCourse } from '../gradebook-form';
+import {
+  categoryWeightHint,
+  numberText,
+  validateAssignment,
+  validateCategory,
+  validateCourse,
+  validatePeriod,
+} from '../gradebook-form';
 
 describe('validateCourse', () => {
   it('trims the fields and treats an empty teacher as none', () => {
@@ -109,5 +116,46 @@ describe('a mistyped assignment score', () => {
   it('allows bonus points and extra credit', () => {
     expect(validateAssignment({ ...form, actualScore: '12' }).ok).toBe(true);
     expect(validateAssignment({ ...form, actualScore: '50', extraCredit: true }).ok).toBe(true);
+  });
+});
+
+describe('validatePeriod', () => {
+  it('reads the name and weight; an empty weight is none', () => {
+    expect(validatePeriod({ name: ' Final ', weight: '25%', isExam: true })).toEqual({
+      ok: true,
+      value: { name: 'Final', weight: 25 },
+    });
+    expect(validatePeriod({ name: 'Q1', weight: '', isExam: false })).toEqual({
+      ok: true,
+      value: { name: 'Q1', weight: null },
+    });
+  });
+
+  it('needs a name, and an exam weight of at most 100', () => {
+    expect(validatePeriod({ name: ' ', weight: '', isExam: false }).ok).toBe(false);
+    expect(validatePeriod({ name: 'Final', weight: '120', isExam: true }).ok).toBe(false);
+    expect(validatePeriod({ name: 'Q1', weight: '120', isExam: false }).ok).toBe(true);
+    expect(validatePeriod({ name: 'Q1', weight: 'abc', isExam: false }).ok).toBe(false);
+  });
+});
+
+describe('categoryWeightHint', () => {
+  it('warns that a category with no weight will not count while others have one', () => {
+    expect(categoryWeightHint('Q1', '', [{ weight: 60 }, { weight: 30 }])).toBe(
+      'The other categories in Q1 have weights (90%). Without a weight, this one will not count.',
+    );
+  });
+
+  it('warns that categories with no weight stop counting once one has a weight', () => {
+    expect(categoryWeightHint('Q1', '40', [{ weight: null }, { weight: null }])).toMatch(
+      /^2 other categories have no weight, so it will not count/,
+    );
+    expect(categoryWeightHint('Q1', '40', [{ weight: 60 }, { weight: null }])).toMatch(/^1 other category has no weight/);
+  });
+
+  it('otherwise shows the total, or that empty weights count equally', () => {
+    expect(categoryWeightHint('Q1', '40', [{ weight: 60 }])).toBe('The other categories in Q1 add up to 60%.');
+    expect(categoryWeightHint('Q1', '', [{ weight: null }])).toMatch(/count equally/);
+    expect(categoryWeightHint('Q1', '', [])).toMatch(/count equally/);
   });
 });

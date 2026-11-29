@@ -56,18 +56,72 @@ describe('importCourses', () => {
     expect(sources[0].source).toBe('report');
   });
 
-  it('replaces a class when asked, leaving a tombstone to sync', async () => {
+  it('replaces a class in place when asked: same ids, new scores, marked unsent', async () => {
     await importCourses(db, report('Biology: P3', '40 / 50'), []);
     const [old] = await readCourses(db);
+    await db.run('update courses set dirty = 0');
+    await db.run('update assignments set dirty = 0');
     await importCourses(db, report('Biology: P3', '48 / 50'), [old.id]);
 
     const courses = await readCourses(db);
     expect(courses).toHaveLength(1);
-    expect(courses[0].id).not.toBe(old.id);
+    expect(courses[0].id).toBe(old.id);
     expect(courses[0].position).toBe(1);
-    expect(courses[0].periods[0].categories[0].assignments[0].actualScore).toBe(48);
-    const tomb = await db.all<{ deleted: number }>('select deleted from courses where id = ?', [old.id]);
-    expect(tomb[0].deleted).toBe(1);
+    const [assignment] = courses[0].periods[0].categories[0].assignments;
+    expect(assignment.id).toBe(old.periods[0].categories[0].assignments[0].id);
+    expect(assignment.actualScore).toBe(48);
+    const unsent = await db.all('select id from assignments where dirty > 0 and deleted = 0');
+    expect(unsent).toHaveLength(1);
+    expect(await db.all('select id from courses where deleted = 1')).toEqual([]);
+  });
+
+  it('keeps forecasts, forecast-only work and settings the report does not show', async () => {
+    await importCourses(
+      db,
+      parseReportLines(['Chem: P2', 'Quarter 1', 'Tests (60%)', 'Test 1 9 / 10', 'Test 2 — / 10', 'Labs (40%)', 'Lab 1 8 / 10'], newId)
+        .courses,
+      [],
+    );
+    const [old] = await readCourses(db);
+    const [tests] = old.periods[0].categories;
+    const test2 = tests.assignments[1];
+    await db.run('update assignments set forecast_score = 9 where id = ?', [test2.id]);
+    await db.run('update categories set drop_lowest = 1 where id = ?', [tests.id]);
+    await db.run('update courses set teacher = ? where id = ?', ['Mr. Ortiz', old.id]);
+    const placeholder = newId();
+    await db.run(
+      "insert into assignments (id, category_id, title, max_score, forecast_score, is_placeholder, source, position, dirty) values (?, ?, 'Unit 3 Test', 10, 7, 1, 'manual', 9, 1)",
+      [placeholder, tests.id],
+    );
+
+    // The new report: Test 2 is graded now, Lab 1 is gone, Quiz 1 is new.
+    const newer = parseReportLines(
+      ['Chem: P2', 'Quarter 1', 'Tests (60%)', 'Test 1 9 / 10', 'Test 2 6 / 10', 'Quiz 1 5 / 5', 'Labs (40%)', 'Lab 2 10 / 10'],
+      newId,
+    ).courses;
+    await importCourses(db, newer, [old.id]);
+
+    const [course] = await readCourses(db);
+    expect(course).toMatchObject({ id: old.id, teacher: 'Mr. Ortiz' });
+    const [t, labs] = course.periods[0].categories;
+    expect(t).toMatchObject({ id: tests.id, dropLowest: 1, weight: 60 });
+    expect(t.assignments.map((a) => [a.title, a.actualScore, a.forecastScore])).toEqual(
+      expect.arrayContaining([
+        ['Test 1', 9, null],
+        ['Test 2', 6, 9],
+        ['Quiz 1', 5, null],
+        ['Unit 3 Test', null, 7],
+      ]),
+    );
+    expect(t.assignments.find((a) => a.title === 'Test 2')?.id).toBe(test2.id);
+    expect(labs.assignments.map((a) => a.title)).toEqual(['Lab 2']);
+  });
+
+  it('deletes a class to replace that no imported class names', async () => {
+    await importCourses(db, report('Debate', '4 / 5'), []);
+    const [old] = await readCourses(db);
+    await importCourses(db, report('Rhetoric', '5 / 5'), [old.id]);
+    expect((await readCourses(db)).map((c) => c.name)).toEqual(['Rhetoric']);
   });
 
   it('saves nothing when a class to replace is gone', async () => {

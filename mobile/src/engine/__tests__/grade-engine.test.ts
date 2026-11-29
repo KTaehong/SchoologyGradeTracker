@@ -179,6 +179,11 @@ describe('course rules', () => {
     expect(coursePercent(twoCategories([null, null], 'weighted'))).toBe(75);
   });
 
+  it('weighted with some weights: a category with no weight does not count (as on the server)', () => {
+    expect(coursePercent(twoCategories([60, null], 'weighted'))).toBe(100);
+    expect(coursePercent(twoCategories([null, 40], 'weighted'))).toBe(50);
+  });
+
   it('points: pools every point', () => {
     expect(round2(coursePercent(twoCategories([75, 25], 'points')))).toBe(54.55);
   });

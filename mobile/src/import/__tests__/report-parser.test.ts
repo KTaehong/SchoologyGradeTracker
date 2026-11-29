@@ -76,7 +76,8 @@ describe('parseReport', () => {
     expect(only.weight).toBeNull();
     const titles = only.assignments.map((a) => a.title);
     expect(titles).toEqual(['Gatsby Essay Draft', 'Reading Quiz 3', 'Bonus: Poetry Slam']);
-    expect(only.assignments[1].actualScore).toBeNull();
+    // "Missing / 10": Schoology counts it as 0.
+    expect(only.assignments[1].actualScore).toBe(0);
     expect(only.assignments[2].extraCredit).toBe(true);
   });
 
@@ -85,8 +86,9 @@ describe('parseReport', () => {
     // Q1: Tests 45/50 = 90%, Homework (10 + 9.5) / 20 = 97.5% → 0.6·90 + 0.4·97.5 = 93.
     // Q2 has nothing graded, so the course grade is Q1's.
     expect(bio.current.percent).toBeCloseTo(93, 5);
-    // English: (44 + 3) / 50 = 94% (extra credit adds points, not possible points).
-    expect(computeCourseGrades(courses[1]).current.percent).toBeCloseTo(94, 5);
+    // English: (44 + 0 + 3) / (50 + 10) = 78.33% (the missing quiz is a 0; extra
+    // credit adds points, not possible points).
+    expect(computeCourseGrades(courses[1]).current.percent).toBeCloseTo(78.33, 5);
   });
 
   it('gives every row a fresh id', () => {
@@ -161,6 +163,20 @@ describe('rows the cloud could not store', () => {
       ['Bonus', 2, 0, true],
     ]);
     expect(assignmentCount).toBe(2);
+  });
+
+  it('counts work marked Missing as 0, like Schoology', () => {
+    const { courses } = parseReportLines(
+      ['Chemistry: P2', 'Quarter 1', 'Lab 1 Missing / 10', 'Lab 2 — / 10 Missing', 'Lab 3 — / 10', 'Lab 4 Excused / 10'],
+      ids(),
+    );
+    const rows = courses[0].periods[0].categories[0].assignments;
+    expect(rows.map((a) => [a.title, a.actualScore, a.maxScore, a.excused])).toEqual([
+      ['Lab 1', 0, 10, false],
+      ['Lab 2', 0, 10, false],
+      ['Lab 3', null, 10, false],
+      ['Lab 4', null, 10, true],
+    ]);
   });
 
   it('drops due dates that do not exist', () => {

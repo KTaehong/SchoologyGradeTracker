@@ -4,7 +4,7 @@ import { createSampleGradebook } from '@/data/sample-gradebook';
 import { computeCourseGrades, requiredScore } from '@/engine/grade-engine';
 import type { GradeAssignment, GradeCourse } from '@/engine/types';
 
-import { calculatorItems, describeRequired, parseTarget } from '../final-grade';
+import { calculatorItems, describeRequired, parseTarget, solveFor } from '../final-grade';
 
 const work = (id: string, actualScore: number | null, extra: Partial<GradeAssignment> = {}): GradeAssignment => ({
   id,
@@ -101,5 +101,29 @@ describe('parseTarget', () => {
   });
   it.each(['', 'A', '-5', '0', '1000'])('refuses %s', (text) => {
     expect(parseTarget(text).ok).toBe(false);
+  });
+});
+
+describe('solveFor', () => {
+  it('says the work does not change the grade when it cannot, instead of "not possible"', () => {
+    const c = course([]);
+    const [period] = c.periods;
+    c.gradingMode = 'weighted';
+    period.categories = [
+      { ...period.categories[0], id: 'tests', name: 'Tests', weight: 100, assignments: [work('Test', 80)] },
+      { ...period.categories[0], id: 'labs', name: 'Labs', weight: null, assignments: [work('Lab', null)] },
+    ];
+    const lab = calculatorItems(c).find((i) => i.title === 'Lab')!;
+    // requiredScore alone says "not possible" for 90%, though the lab changes nothing.
+    expect(requiredScore(c, lab.id, 90)).toEqual({ status: 'not_possible' });
+    expect(solveFor(c, lab.id, 90, false)).toBeNull();
+    expect(describeRequired(solveFor(c, lab.id, 90, false), lab, 90)).toBe('This work does not change your grade.');
+  });
+
+  it('gives the same answer as requiredScore for work that counts', () => {
+    const c = course([work('Test', 80), work('Final', null)]);
+    const [item] = calculatorItems(c);
+    expect(solveFor(c, item.id, 85, false)).toEqual(requiredScore(c, item.id, 85));
+    expect(solveFor(c, 'no-such-id', 85, false)).toBeNull();
   });
 });

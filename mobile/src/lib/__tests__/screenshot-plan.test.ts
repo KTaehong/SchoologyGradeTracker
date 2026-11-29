@@ -57,6 +57,19 @@ describe('planScreenshotRows', () => {
     ]);
   });
 
+  it('counts work marked Missing as 0 when the points possible show', () => {
+    const read = parseScreenshot(['Tests (60%)', 'Unit 3 Test — / 50 Missing', 'Unit 4 Test Missing']);
+    expect(read.rows.map((r) => [r.title, r.max, r.status])).toEqual([
+      ['Unit 3 Test', 50, 'missing'],
+      ['Unit 4 Test', null, 'missing'],
+    ]);
+    const plan = planScreenshotRows(read.rows, categories, null);
+    expect(plan.save).toEqual([
+      { categoryId: 'tests', title: 'Unit 3 Test', dueDate: null, maxScore: 50, actualScore: 0, excused: false },
+    ]);
+    expect(plan.rows[1].skip).toMatch(/No points possible/);
+  });
+
   it('keeps titles and scores within the cloud limits', () => {
     const plan = planScreenshotRows(
       [{ title: 'x'.repeat(400), earned: 5e9, max: 5e9, status: 'graded', dueDate: null, category: null }],

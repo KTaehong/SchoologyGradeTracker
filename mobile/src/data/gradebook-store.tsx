@@ -55,11 +55,13 @@ import {
   updateAssignment,
   updateCategory,
   updateCourse as updateCourseRow,
+  updatePeriod as updatePeriodRow,
   type AssignmentFields,
   type CategoryFields,
   type CourseFields,
   type FeedSaveResult,
   type NewPeriod,
+  type PeriodFields,
   type ScreenshotRow,
   type ScreenshotSaveResult,
 } from '@/db/gradebook-repo';
@@ -132,6 +134,8 @@ type GradebookContextValue = {
   /** Adds a category to `periodId`, or changes the category `categoryId`. */
   saveCategory: (target: { periodId: string } | { categoryId: string }, fields: CategoryFields) => Promise<void>;
   deleteCategory: (categoryId: string) => Promise<void>;
+  /** Renames a grading period or changes its weight. */
+  updatePeriod: (periodId: string, fields: PeriodFields) => Promise<void>;
   /** Adds an assignment to `categoryId`, or changes the assignment `assignmentId`. */
   saveAssignment: (
     target: { categoryId: string } | { assignmentId: string },
@@ -494,6 +498,7 @@ export function GradebookProvider({ children }: { children: ReactNode }) {
             : addCategory(d, newId(), target.periodId, fields),
         ),
       deleteCategory: (categoryId) => edit((d) => deleteCategoryRow(d, categoryId)),
+      updatePeriod: (periodId, fields) => edit((d) => updatePeriodRow(d, periodId, fields)),
       saveAssignment: (target, fields) =>
         edit((d) =>
           'assignmentId' in target

@@ -3,7 +3,7 @@
  * student sees a clear message before anything is saved. The limits match the
  * Supabase tables, so a saved row always syncs.
  */
-import type { AssignmentFields, CategoryFields, CourseFields, NewPeriod } from '@/db/gradebook-repo';
+import type { AssignmentFields, CategoryFields, CourseFields, NewPeriod, PeriodFields } from '@/db/gradebook-repo';
 import type { GradingMode } from '@/data/types';
 
 import { DUE_DATE_ERROR, parseDueDate } from './due-date';
@@ -76,6 +76,63 @@ export function validateCategory(form: CategoryForm): FormResult<CategoryFields>
   }
   return { ok: true, value: { name, weight, dropLowest } };
 }
+
+export type PeriodForm = { name: string; weight: string; isExam: boolean };
+
+/**
+ * A grading period's name and weight. An exam's weight is its share of the
+ * semester grade (empty = the default 20%), so it is at most 100.
+ */
+export function validatePeriod(form: PeriodForm): FormResult<PeriodFields> {
+  const name = form.name.trim();
+  if (!name) {
+    return { ok: false, error: 'Give the grading period a name, for example "Q1".' };
+  }
+  if (name.length > 100) {
+    return { ok: false, error: 'The name is too long (100 characters at most).' };
+  }
+  let weight: number | null = null;
+  if (form.weight.trim()) {
+    weight = parseScore(form.weight.replace('%', ''));
+    if (weight === null || weight > (form.isExam ? 100 : 1000)) {
+      return {
+        ok: false,
+        error: form.isExam
+          ? 'Write the exam weight as a percent from 0 to 100, for example 20, or leave it empty.'
+          : 'Write the weight as a percent, for example 25, or leave it empty.',
+      };
+    }
+  }
+  return { ok: true, value: { name, weight } };
+}
+
+/**
+ * The note under a category's weight. A category with no weight does not count
+ * while another category in the same period has one (grade-engine.ts,
+ * effectiveWeights), so say so before the student saves.
+ */
+export function categoryWeightHint(
+  periodName: string,
+  weightText: string,
+  others: { weight: number | null }[],
+): string {
+  const weighted = others.filter((c) => c.weight !== null);
+  const total = weighted.reduce((sum, c) => sum + (c.weight ?? 0), 0);
+  const hasWeight = weightText.trim().length > 0;
+  if (weighted.length > 0 && !hasWeight) {
+    return `The other categories in ${periodName} have weights (${formatTotal(total)}%). Without a weight, this one will not count.`;
+  }
+  const unweighted = others.length - weighted.length;
+  if (hasWeight && unweighted > 0) {
+    return `${unweighted} other ${unweighted === 1 ? 'category has' : 'categories have'} no weight, so it will not count. Give each category its weight.`;
+  }
+  if (weighted.length > 0) {
+    return `The other categories in ${periodName} add up to ${formatTotal(total)}%.`;
+  }
+  return 'Leave it empty if you don’t know: categories with no weight count equally.';
+}
+
+const formatTotal = (n: number) => String(Number(n.toFixed(2)));
 
 export type AssignmentForm = {
   title: string;

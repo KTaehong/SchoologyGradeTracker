@@ -126,8 +126,9 @@ Sign in to the **same account** on both phones.
    label says you are offline and the changes are saved on the phone.
 4. Phone B (online): change a **different** assignment.
 5. Phone A: turn airplane mode off. Within a few seconds both phones show both changes.
-6. Bonus: edit the **same** assignment on both while A is offline. The last one
-   to reach the server wins (see [`sync.md`](sync.md)).
+6. Bonus: edit the **same** assignment on both while A is offline, first on A,
+   then on B. After A is back online, both phones show B's edit: the newest edit
+   wins, not the last phone to sync (see [`sync.md`](sync.md)).
 
 **Done when:** steps 1–5 pass. Write down anything that took more than ~10 seconds.
 

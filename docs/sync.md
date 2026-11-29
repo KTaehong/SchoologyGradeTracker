@@ -141,7 +141,19 @@ complexity for a one-student gradebook.
 A change that arrives with no phone time gets the server's time (trigger
 `stamp_edited_at`): a push from an older app version, or an edit made in the
 cloud itself (the grade API functions, the sample gradebook). Resending a row
-unchanged keeps its time. The check "is this pulled row my own push coming
+unchanged keeps its time, also when the resend carries no time (a row saved
+before `edited_at` existed, sent again with a parent the cloud is missing or
+with a class another device deleted; migration
+`20261129001600_keep_time_on_unchanged_resend.sql`). Times are read with
+`parseTime` in `sync/changes.ts`, which accepts the six decimals and short
+offset Postgres sends, so the rule does not depend on the phone's JavaScript
+engine.
+
+**A class keeps its upcoming items when it comes back.** Deleting a class
+leaves its calendar items linked to it until the delete reaches the cloud (they
+show as unfiled meanwhile). If another device edited the class and it comes
+back (an edit beats a delete), its items are still filed under it, on both
+phones. The check "is this pulled row my own push coming
 back?" (an edit beats a delete, below) compares the data columns only, so a
 time the server added does not count as someone else's edit.
 

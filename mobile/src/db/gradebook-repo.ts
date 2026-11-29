@@ -147,7 +147,14 @@ export async function readCourses(db: SqlDb): Promise<GradeCourse[]> {
 }
 
 export async function readUpcoming(db: SqlDb): Promise<UpcomingItem[]> {
-  const rows = await db.all<UpcomingRow>('select * from upcoming_items where deleted = 0 order by due_at');
+  // An item of a deleted class shows as unfiled. Its link is kept until the
+  // delete reaches the cloud, so the class can come back whole (edit beats delete).
+  const rows = await db.all<UpcomingRow>(
+    `select u.id, u.title, u.due_at, u.url,
+            case when c.deleted = 0 then u.course_id end as course_id
+       from upcoming_items u left join courses c on c.id = u.course_id
+      where u.deleted = 0 order by u.due_at`,
+  );
   return rows.map((r) => ({ id: r.id, title: r.title, courseId: r.course_id, dueAt: r.due_at, url: r.url }));
 }
 
@@ -160,72 +167,197 @@ export async function insertCourses(db: SqlDb, courses: GradeCourse[], source: S
 
 /** The body of `insertCourses`, for use inside another transaction. */
 async function insertCourseRows(db: SqlDb, courses: GradeCourse[], source: Source): Promise<void> {
-  {
-    for (const c of courses) {
-      await db.run(
-        `insert into courses (id, name, teacher, grading_mode, position, source, dirty)
-         values (?, ?, ?, ?, ?, ?, 1)`,
-        [c.id, c.name, c.teacher, c.gradingMode, c.position, source],
-      );
-      for (const p of c.periods) {
-        await db.run(
-          `insert into grading_periods (id, course_id, name, kind, semester, weight, position, dirty)
-           values (?, ?, ?, ?, ?, ?, ?, 1)`,
-          [p.id, c.id, p.name, p.kind, p.semester, p.weight, p.position],
-        );
-        for (const k of p.categories) {
-          await db.run(
-            `insert into categories (id, period_id, name, weight, drop_lowest, position, dirty)
-             values (?, ?, ?, ?, ?, ?, 1)`,
-            [k.id, p.id, k.name, k.weight, k.dropLowest, k.position],
-          );
-          for (const a of k.assignments) {
-            await db.run(
-              `insert into assignments (id, category_id, title, due_date, max_score, actual_score,
-                 forecast_score, excused, extra_credit, is_placeholder, source, position, dirty)
-               values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-              [
-                a.id,
-                k.id,
-                a.title,
-                a.dueDate,
-                a.maxScore,
-                a.actualScore,
-                a.forecastScore,
-                bool(a.excused),
-                bool(a.extraCredit),
-                bool(a.isPlaceholder),
-                source,
-                a.position,
-              ],
-            );
-          }
-        }
-      }
+  for (const c of courses) {
+    await db.run(
+      `insert into courses (id, name, teacher, grading_mode, position, source, dirty)
+       values (?, ?, ?, ?, ?, ?, 1)`,
+      [c.id, c.name, c.teacher, c.gradingMode, c.position, source],
+    );
+    for (const p of c.periods) {
+      await insertPeriodRows(db, c.id, p, source);
     }
   }
 }
 
+async function insertPeriodRows(db: SqlDb, courseId: string, p: GradePeriod, source: Source): Promise<void> {
+  await db.run(
+    `insert into grading_periods (id, course_id, name, kind, semester, weight, position, dirty)
+     values (?, ?, ?, ?, ?, ?, ?, 1)`,
+    [p.id, courseId, p.name, p.kind, p.semester, p.weight, p.position],
+  );
+  for (const k of p.categories) {
+    await insertCategoryRows(db, p.id, k, source);
+  }
+}
+
+async function insertCategoryRows(db: SqlDb, periodId: string, k: GradeCategory, source: Source): Promise<void> {
+  await db.run(
+    `insert into categories (id, period_id, name, weight, drop_lowest, position, dirty)
+     values (?, ?, ?, ?, ?, ?, 1)`,
+    [k.id, periodId, k.name, k.weight, k.dropLowest, k.position],
+  );
+  for (const a of k.assignments) {
+    await insertAssignmentRow(db, k.id, a, source);
+  }
+}
+
+async function insertAssignmentRow(db: SqlDb, categoryId: string, a: GradeAssignment, source: Source): Promise<void> {
+  await db.run(
+    `insert into assignments (id, category_id, title, due_date, max_score, actual_score,
+       forecast_score, excused, extra_credit, is_placeholder, source, position, dirty)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+    [
+      a.id,
+      categoryId,
+      a.title,
+      a.dueDate,
+      a.maxScore,
+      a.actualScore,
+      a.forecastScore,
+      bool(a.excused),
+      bool(a.extraCredit),
+      bool(a.isPlaceholder),
+      source,
+      a.position,
+    ],
+  );
+}
+
+/** Names compared the way a student reads them: case and spacing do not matter. */
+const nameKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** Removes and returns the first row in `rows` with the same name, if any. */
+function takeByName<T extends { name: string }>(rows: T[], name: string): T | undefined {
+  const i = rows.findIndex((r) => nameKey(r.name) === nameKey(name));
+  return i >= 0 ? rows.splice(i, 1)[0] : undefined;
+}
+
 /**
- * Adds classes read from a saved report (F05). Classes listed in `replaceIds`
- * are deleted first, so importing the same report again updates instead of
- * duplicating. New classes go after the ones already here.
+ * Adds classes read from a saved report (F05). A class listed in `replaceIds`
+ * with the same name as an imported class is updated in place (see
+ * replaceCourse), so importing a newer copy of the report updates the class
+ * instead of duplicating it, also on a second phone that has unsent edits in
+ * it. A listed class that no imported class names is deleted. New classes go
+ * after the ones already here.
  */
 export async function importCourses(db: SqlDb, courses: GradeCourse[], replaceIds: string[]): Promise<void> {
   await db.transaction(async () => {
-    // Two imported classes can share a name, and so the same old class.
+    // Two imported classes can share a name, and so the same old class: the first updates it.
+    const toReplace: { id: string; name: string }[] = [];
     for (const id of new Set(replaceIds)) {
       await requireRow(db, 'courses', id, 'class');
-      await deleteRow(db, 'courses', id);
+      const row = await first<{ name: string }>(db, 'select name from courses where id = ?', [id]);
+      toReplace.push({ id, name: row?.name ?? '' });
+    }
+    const added: GradeCourse[] = [];
+    for (const c of courses) {
+      const old = takeByName(toReplace, c.name);
+      if (old) {
+        await replaceCourse(db, old.id, c);
+      } else {
+        added.push(c);
+      }
+    }
+    for (const old of toReplace) {
+      await deleteRow(db, 'courses', old.id);
     }
     const last = await first<{ n: number | null }>(db, 'select max(position) as n from courses where deleted = 0');
     const offset = last?.n ?? 0;
     await insertCourseRows(
       db,
-      courses.map((c, i) => ({ ...c, position: offset + i + 1 })),
+      added.map((c, i) => ({ ...c, position: offset + i + 1 })),
       'report',
     );
   });
+}
+
+/**
+ * Updates the class `courseId` to match an imported copy, keeping the ids of
+ * the periods, categories and assignments it already has (matched by name), so
+ * a sync updates those rows instead of deleting and re-adding them. Kept as
+ * they are: forecasts, the class's teacher and place in the list, drop-lowest,
+ * weights the report does not show, and forecast-only work (not in Schoology
+ * yet) in a category the report still has. Everything else that is not in the
+ * report is deleted.
+ */
+async function replaceCourse(db: SqlDb, courseId: string, c: GradeCourse): Promise<void> {
+  // Only rows that really change are touched: an untouched row keeps its edit
+  // time, so an unsent edit of it on another phone is not beaten by this import.
+  await db.run(
+    `update courses set name = ?, grading_mode = ?, dirty = dirty + 1
+     where id = ? and not (name is ? and grading_mode is ?)`,
+    [c.name, c.gradingMode, courseId, c.name, c.gradingMode],
+  );
+  const oldPeriods = await db.all<{ id: string; name: string }>(
+    'select id, name from grading_periods where course_id = ? and deleted = 0',
+    [courseId],
+  );
+  for (const p of c.periods) {
+    const period = takeByName(oldPeriods, p.name);
+    if (!period) {
+      await insertPeriodRows(db, courseId, p, 'report');
+      continue;
+    }
+    await db.run(
+      `update grading_periods set name = ?, kind = ?, weight = coalesce(?, weight), position = ?, dirty = dirty + 1
+       where id = ? and not (name is ? and kind is ? and weight is coalesce(?, weight) and position is ?)`,
+      [p.name, p.kind, p.weight, p.position, period.id, p.name, p.kind, p.weight, p.position],
+    );
+    const oldCategories = await db.all<{ id: string; name: string }>(
+      'select id, name from categories where period_id = ? and deleted = 0',
+      [period.id],
+    );
+    for (const k of p.categories) {
+      const category = takeByName(oldCategories, k.name);
+      if (!category) {
+        await insertCategoryRows(db, period.id, k, 'report');
+        continue;
+      }
+      await db.run(
+        `update categories set name = ?, weight = coalesce(?, weight), position = ?, dirty = dirty + 1
+         where id = ? and not (name is ? and weight is coalesce(?, weight) and position is ?)`,
+        [k.name, k.weight, k.position, category.id, k.name, k.weight, k.position],
+      );
+      const oldAssignments = (
+        await db.all<{ id: string; title: string; is_placeholder: number }>(
+          'select id, title, is_placeholder from assignments where category_id = ? and deleted = 0',
+          [category.id],
+        )
+      ).map((a) => ({ ...a, name: a.title }));
+      for (const a of k.assignments) {
+        const assignment = takeByName(oldAssignments, a.title);
+        if (!assignment) {
+          await insertAssignmentRow(db, category.id, a, 'report');
+          continue;
+        }
+        const values = [
+          a.title,
+          a.dueDate,
+          a.maxScore,
+          a.actualScore,
+          bool(a.excused),
+          bool(a.extraCredit),
+          a.position,
+        ];
+        await db.run(
+          `update assignments set title = ?, due_date = ?, max_score = ?, actual_score = ?, excused = ?,
+             extra_credit = ?, is_placeholder = 0, position = ?, dirty = dirty + 1
+           where id = ? and not (title is ? and due_date is ? and max_score is ? and actual_score is ?
+             and excused is ? and extra_credit is ? and is_placeholder = 0 and position is ?)`,
+          [...values, assignment.id, ...values],
+        );
+      }
+      for (const gone of oldAssignments.filter((x) => x.is_placeholder === 0)) {
+        await deleteRow(db, 'assignments', gone.id);
+      }
+    }
+    for (const gone of oldCategories) {
+      await deleteRow(db, 'categories', gone.id);
+    }
+  }
+  for (const gone of oldPeriods) {
+    await deleteRow(db, 'grading_periods', gone.id);
+  }
 }
 
 type FeedRow = {
@@ -462,6 +594,8 @@ export async function removeForecast(db: SqlDb, assignmentId: string): Promise<v
 export type CourseFields = { name: string; teacher: string | null; gradingMode: GradingMode };
 export type NewPeriod = { name: string; kind: PeriodKind };
 export type CategoryFields = { name: string; weight: number | null; dropLowest: number };
+/** A grading period's name and weight (for an exam: its share of the semester grade). */
+export type PeriodFields = { name: string; weight: number | null };
 export type AssignmentFields = {
   title: string;
   dueDate: string | null;
@@ -524,15 +658,16 @@ export async function updateCourse(db: SqlDb, courseId: string, fields: CourseFi
   });
 }
 
-/** Deletes a class and everything in it. Its upcoming items stay, unfiled (as on the server). */
+/**
+ * Deletes a class and everything in it. Its upcoming items stay and show as
+ * unfiled. Their link is cleared when the delete reaches the cloud (the cloud's
+ * foreign key does the same), so a class that comes back because another
+ * device edited it keeps its items (see sync/changes.ts).
+ */
 export async function deleteCourse(db: SqlDb, courseId: string): Promise<void> {
   await db.transaction(async () => {
     await requireRow(db, 'courses', courseId, 'class');
     await deleteRow(db, 'courses', courseId);
-    await db.run(
-      'update upcoming_items set course_id = null, dirty = dirty + 1 where course_id = ? and deleted = 0',
-      [courseId],
-    );
   });
 }
 
@@ -566,6 +701,18 @@ export async function updateCategory(db: SqlDb, id: string, fields: CategoryFiel
       'update categories set name = ?, weight = ?, drop_lowest = ?, dirty = dirty + 1 where id = ?',
       [fields.name, fields.weight, fields.dropLowest, id],
     );
+  });
+}
+
+/** Renames a grading period or changes its weight (F06, F10). */
+export async function updatePeriod(db: SqlDb, id: string, fields: PeriodFields): Promise<void> {
+  await db.transaction(async () => {
+    await requireRow(db, 'grading_periods', id, 'grading period');
+    await db.run('update grading_periods set name = ?, weight = ?, dirty = dirty + 1 where id = ?', [
+      fields.name,
+      fields.weight,
+      id,
+    ]);
   });
 }
 

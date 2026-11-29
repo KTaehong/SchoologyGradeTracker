@@ -58,7 +58,13 @@ export function planScreenshotRows(
         title: clipText(row.title, NAME_LIMITS.assignment),
         dueDate: row.dueDate,
         maxScore: Math.min(row.max as number, MAX_SCORE),
-        actualScore: row.status === 'graded' && row.earned !== null ? Math.min(row.earned, MAX_SCORE) : null,
+        // Schoology counts work marked Missing as 0 until the teacher grades it.
+        actualScore:
+          row.status === 'graded' && row.earned !== null
+            ? Math.min(row.earned, MAX_SCORE)
+            : row.status === 'missing'
+              ? 0
+              : null,
         excused: row.status === 'excused',
       }),
     );

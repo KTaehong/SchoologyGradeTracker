@@ -12,25 +12,26 @@ Format: `user —` is a user action, `app —` is the app's response.
 
 - **Start:** App installed, opened for the first time.
 - user — open app
-- app — show keyless "get started" onboarding [F01]
-- user — continue
-- app — show Grades home, empty state with "import" and "load sample" [F02]
-- user — choose "import from a screenshot"
+- app — show the sign-in screen: sign in or create an account (email, Google,
+  Apple); no Schoology password [F01]
+- app — show Home, empty, with "Add grades" and "Load sample grades" [F02]
+- user — Add grades → "Add a class" (screenshot import adds work to a class
+  that exists), then Add grades → "Scan a screenshot"
 - user — take or pick a photo of a grades page
-- app — run on-device OCR and the cascade: auto-detect the class, then the
-  category, showing green "auto-detected" or amber "pick one" per field [F04]
-- user — pick the class and/or category where prompted; confirm/edit the rows
-- user — commit
+- app — read it on the phone and match it to a class and categories by name,
+  saying which ones need a pick [F04]
+- user — pick the class and/or category where asked; check the rows
+- user — save
 - app — add the assignments, recompute grades [F07], save locally [F13], and show
-  the course on Grades home with its grade [F02]
-- **Outcome:** The student sees a real course with a computed grade, entirely
-  keyless and offline.
+  the course with its grade [F02]
+- **Outcome:** The student sees a real course with a computed grade, without a
+  Schoology password, also offline.
 
 ## Flow 2 — Exact import from a saved grade report
 
 - **Start:** Grades home; the student has saved their Schoology Grades page.
-- user — open Settings → "import grade report"
-- user — pick the saved HTML file (or paste the page text)
+- user — tap "+ Add" → "Import a saved report"
+- user — pick the saved HTML file
 - app — parse course → grading period → category → assignment, with real weights
   and scores [F05]
 - app — add the courses, compute grades [F07], persist [F13]
@@ -70,9 +71,10 @@ Format: `user —` is a user action, `app —` is the app's response.
 - user — view the semester grades card
 - app — show midterm (Q1+Q2+midterm exam) and final (Q3+Q4+final exam) grades
   [F10]
-- user — open the exam editor and enter the exam score, max, and weight
-- app — recompute the semester grade (quarters 50/50, exam by weight, present-
-  weight normalized) and persist [F10][F07][F13]
+- user — enter the exam score and max (an assignment in the exam period), and
+  the exam's weight (Edit period)
+- app — recompute the semester grade (graded quarters count equally, exam by
+  weight, present-weight normalized) and persist [F10][F07][F13]
 - **Outcome:** The student sees an accurate semester grade including the exam.
 
 ## Flow 6 — Upcoming assignments via iCal
