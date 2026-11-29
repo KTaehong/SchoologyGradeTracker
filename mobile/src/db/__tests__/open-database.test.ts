@@ -6,7 +6,7 @@
  */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
-type File = { key: string | null; tables: string[] };
+type File = { key: string | null; tables: string[]; version?: number };
 const mockFiles = new Map<string, File>();
 const mockSecure = new Map<string, string>();
 let mockCipher = true;
@@ -33,13 +33,21 @@ function mockDb(name: string) {
         if (file().tables.length === 0) file().key = key;
       } else if (sql.startsWith('attach')) {
         attached = { name: /\/([^/']+)'/.exec(sql)![1], key: key! };
+        if (!mockFiles.has(attached.name)) mockFiles.set(attached.name, { key: attached.key, tables: [] });
+      } else if (sql.startsWith('pragma encrypted.user_version')) {
+        // Only while attached, as in SQLite: after detach there is no "encrypted".
+        if (!attached) throw new Error('unknown database encrypted');
+        mockFiles.get(attached.name)!.version = Number(/= (\d+)/.exec(sql)![1]);
       } else if (sql.includes('sqlcipher_export')) {
-        mockFiles.set(attached!.name, { key: attached!.key, tables: [...readable().tables] });
+        // Copies the tables only, as if this SQLCipher did not copy the version.
+        mockFiles.get(attached!.name)!.tables = [...readable().tables];
+      } else if (sql.startsWith('detach')) {
+        attached = null;
       }
     },
     getFirstAsync: async (sql: string) => {
       if (sql.includes('cipher_version')) return mockCipher ? { cipher_version: '4.6.1' } : null;
-      if (sql === 'pragma user_version') return { user_version: 2 };
+      if (sql === 'pragma user_version') return { user_version: readable().version ?? 0 };
       return { n: readable().tables.length };
     },
     closeAsync: async () => undefined,
@@ -106,12 +114,25 @@ describe('opening the encrypted gradebook', () => {
   });
 
   it('moves an old unencrypted gradebook into the encrypted file, then deletes it', async () => {
-    mockFiles.set(PLAIN_FILE, { key: null, tables: ['courses', 'assignments'] });
+    mockFiles.set(PLAIN_FILE, { key: null, tables: ['courses', 'assignments'], version: 2 });
     await openEncrypted();
     expect(mockFiles.has(PLAIN_FILE)).toBe(false);
-    expect(mockFiles.get(ENCRYPTED_FILE)).toEqual({ key: mockSecure.get(KEY_NAME), tables: ['courses', 'assignments'] });
     // The copy keeps the schema version, so the upgrade steps are not run again.
-    expect(mockExecuted).toContain(`${PLAIN_FILE}: pragma encrypted.user_version = 2`);
+    expect(mockFiles.get(ENCRYPTED_FILE)).toEqual({
+      key: mockSecure.get(KEY_NAME),
+      tables: ['courses', 'assignments'],
+      version: 2,
+    });
+  });
+
+  it('sets the version before copying the tables, so a half-finished move never has tables without it', async () => {
+    mockFiles.set(PLAIN_FILE, { key: null, tables: ['courses'], version: 2 });
+    await openEncrypted();
+    const steps = mockExecuted.filter((s) => s.startsWith(PLAIN_FILE));
+    const pragma = steps.findIndex((s) => s.includes('pragma encrypted.user_version = 2'));
+    const exported = steps.findIndex((s) => s.includes('sqlcipher_export'));
+    expect(pragma).toBeGreaterThanOrEqual(0);
+    expect(pragma).toBeLessThan(exported);
   });
 
   it('never overwrites a finished copy with the old file', async () => {

@@ -7,8 +7,14 @@
 --    The phone compares it when a pulled row meets an unsent edit of the same
 --    row (mobile/src/sync/changes.ts, applyRemoteChanges): the newer edit is
 --    kept, the older one is dropped. Before this, the phone that synced last
---    won, even with an older edit. Rows from older app versions have no
---    edited_at (null); for them the old rule still applies.
+--    won, even with an older edit.
+--
+--    Changes that come with no phone time get the server's time (trigger
+--    stamp_edited_at): pushes from older app versions, and edits made in the
+--    cloud itself (the grade API functions, record_actual_score, the sample
+--    gradebook). A push that resends a row unchanged keeps its time. Rows saved
+--    before this migration keep edited_at null; for them the old rule (the last
+--    phone to sync wins) still applies.
 --
 -- 2. applied_migrations() lists the versions in the live migration history, so
 --    supabase/check_live_migrations.mjs can run in GitHub Actions with the
@@ -24,6 +30,40 @@ alter table public.grading_periods add column if not exists edited_at timestampt
 alter table public.categories      add column if not exists edited_at timestamptz;
 alter table public.assignments     add column if not exists edited_at timestamptz;
 alter table public.upcoming_items  add column if not exists edited_at timestamptz;
+
+create or replace function public.stamp_edited_at()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.edited_at is null then
+    new.edited_at := now();
+  elsif tg_op = 'UPDATE' then
+    -- Data changed but the time did not: a change made in the cloud.
+    if new.edited_at is not distinct from old.edited_at
+       and (to_jsonb(new) - array['revision', 'updated_at', 'edited_at', 'forecast_updated_at'])
+           is distinct from (to_jsonb(old) - array['revision', 'updated_at', 'edited_at', 'forecast_updated_at']) then
+      new.edited_at := now();
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function public.stamp_edited_at() from public, anon, authenticated;
+
+do $$
+declare
+  t text;
+begin
+  foreach t in array array['courses', 'grading_periods', 'categories', 'assignments', 'upcoming_items'] loop
+    execute format('drop trigger if exists %1$s_stamp_edited_at on public.%1$I', t);
+    execute format('create trigger %1$s_stamp_edited_at before insert or update on public.%1$I
+                      for each row execute function public.stamp_edited_at()', t);
+  end loop;
+end;
+$$;
 
 create or replace function public.pull_changes(p_since bigint default 0)
 returns jsonb

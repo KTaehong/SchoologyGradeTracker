@@ -5,10 +5,11 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { createSampleGradebook } from '@/data/sample-gradebook';
+import { FEED_UID_PREFIX } from '@/import/calendar-feed';
 import { applyRemoteChanges, markPushed } from '@/sync/changes';
 import { createTestDatabase } from '@/test-support/node-sqlite';
 
-import { insertCourses, readCourses, setForecast, updateCourse } from '../gradebook-repo';
+import { insertCourses, readCourses, saveFeedItems, setForecast, updateCourse } from '../gradebook-repo';
 import { migrate } from '../schema';
 import type { SqlDb } from '../sql';
 
@@ -75,6 +76,31 @@ describe('edited_at', () => {
       assignments: [{ ...row, dirty: undefined, deleted: undefined, actual_score: 1, edited_at: '2030-01-01T00:00:00.000Z' }],
     });
     expect(await editedAt(db, 'assignments', assignment.id)).toBe('2030-01-01T00:00:00.000Z');
+  });
+
+  it('moves forward when a calendar refresh changes an item, and not when nothing changed', async () => {
+    const db = await createTestDatabase();
+    let n = 0;
+    const newId = () => `00000000-0000-4000-9000-${String(++n).padStart(12, '0')}`;
+    const item = (title: string) => ({
+      externalUid: `${FEED_UID_PREFIX}a`,
+      title,
+      dueAt: '2026-12-01T12:00:00.000Z',
+      url: null,
+      courseId: null,
+    });
+    await saveFeedItems(db, newId, [item('Essay')], FEED_UID_PREFIX);
+    const [{ id }] = await db.all<{ id: string }>('select id from upcoming_items');
+    const first = await editedAt(db, 'upcoming_items', id);
+    expect(first).not.toBeNull();
+
+    await tick();
+    await saveFeedItems(db, newId, [item('Essay')], FEED_UID_PREFIX);
+    expect(await editedAt(db, 'upcoming_items', id)).toBe(first);
+
+    await tick();
+    await saveFeedItems(db, newId, [item('Essay, revised')], FEED_UID_PREFIX);
+    expect(Date.parse((await editedAt(db, 'upcoming_items', id))!)).toBeGreaterThan(Date.parse(first!));
   });
 
   it('is not changed by marking a row unsent again without an edit', async () => {

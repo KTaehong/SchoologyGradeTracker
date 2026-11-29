@@ -128,7 +128,7 @@ message to the student's *other* devices via the Expo Push API.
 **The newest edit wins, per row.** Every synced row carries `edited_at`: when
 it was last changed on a phone, by that phone's clock (set by triggers in
 `mobile/src/db/schema.ts`; stored and returned by `push_changes` /
-`pull_changes`, migration `20261129001400_newest_edit_wins.sql`). A sync pulls
+`pull_changes`, migration `20261128001400_newest_edit_wins.sql`). A sync pulls
 before it pushes. When a pulled row meets an edit of the same row that this
 phone has not pushed yet, the two times are compared: if the other device's
 edit is newer, the pulled row replaces this phone's edit; otherwise this
@@ -138,10 +138,17 @@ Different rows never meet, so edits of different assignments both survive.
 The whole row wins, not single fields; field-by-field merging is not worth the
 complexity for a one-student gradebook.
 
+A change that arrives with no phone time gets the server's time (trigger
+`stamp_edited_at`): a push from an older app version, or an edit made in the
+cloud itself (the grade API functions, the sample gradebook). Resending a row
+unchanged keeps its time. The check "is this pulled row my own push coming
+back?" (an edit beats a delete, below) compares the data columns only, so a
+time the server added does not count as someone else's edit.
+
 Limits: the times come from the phones' clocks, so a phone whose clock is far
-off can win (or lose) wrongly. Rows saved by an app version from before
-`edited_at` have no time (null); for those the old rule holds and the phone
-that syncs last wins.
+off can win (or lose) wrongly. A row edited on this phone before the update
+that added `edited_at`, or a cloud row saved before migration 14, has no time
+(null); for those the old rule holds and the phone that syncs last wins.
 
 **A late request never overwrites a newer edit.** Each push carries the
 revision of the pull just before it (`push_changes(p_changes, p_base)`). A row

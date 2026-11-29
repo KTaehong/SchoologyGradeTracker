@@ -297,6 +297,30 @@ describe('sync', () => {
     expect((await findAssignment(phone.db, 'Quiz 2.2')).assignment.forecastScore).toBe(5);
   });
 
+  it('keeps an unsent edit made before the update (no time) against a pulled row with a time', async () => {
+    const phone = await device(server);
+    await loadSample(phone.db);
+    await attachAccount(phone.db, 'ana');
+    await phone.engine.sync();
+    const tablet = await device(server);
+    await attachAccount(tablet.db, 'ana');
+    await tablet.engine.sync();
+
+    const id = (await findAssignment(phone.db, 'Quiz 2.2')).assignment.id;
+    await setForecast(tablet.db, id, 5);
+    // As if this edit was made by the app version before edited_at existed.
+    await tablet.db.run('update assignments set edited_at = null where id = ?', [id]);
+    await tick();
+    await setForecast(phone.db, id, 8);
+    await phone.engine.sync();
+    await tablet.engine.sync();
+
+    // The old rule: the tablet syncs last and its edit is kept.
+    expect((await findAssignment(tablet.db, 'Quiz 2.2')).assignment.forecastScore).toBe(5);
+    await phone.engine.sync();
+    expect((await findAssignment(phone.db, 'Quiz 2.2')).assignment.forecastScore).toBe(5);
+  });
+
   it('erasing on one phone erases on the other', async () => {
     const phone = await device(server);
     await loadSample(phone.db);

@@ -193,6 +193,9 @@ function sameValue(a: unknown, b: unknown): boolean {
  * the whole of what was deleted with it (from the top-most deleted parent down),
  * so the class does not come back half empty. A pulled row with the same values
  * is this phone's own earlier push coming back, so that delete stands.
+ * `edited_at` is not compared: the server may have given this phone's own push
+ * a time (a row saved before edited_at existed), and an edit elsewhere always
+ * changes a data column too.
  *
  * Returns the restored rows as `table:id`.
  */
@@ -209,7 +212,7 @@ async function undoDeletesEditedElsewhere(db: SqlDb, pull: ChangeSet): Promise<S
       );
       if (!local) continue;
       const mine = toWire(table, local);
-      if (COLUMNS[table].every((c) => sameValue(mine[c], row[c]))) continue;
+      if (COLUMNS[table].every((c) => c === 'edited_at' || sameValue(mine[c], row[c]))) continue;
 
       // Climb to the top-most parent that was deleted here too.
       let [top, topId] = [table, id] as [SyncTable, string];

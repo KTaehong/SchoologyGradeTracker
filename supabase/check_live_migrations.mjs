@@ -4,7 +4,7 @@
 //   node supabase/check_live_migrations.mjs
 //
 // It asks the live project for its migration history through the public RPC
-// applied_migrations() (migration 20261129001400_newest_edit_wins.sql), with
+// applied_migrations() (migration 20261128001400_newest_edit_wins.sql), with
 // the same public URL and key that ship in the app (mobile/.env), so it needs
 // no secret. It compares the versions with the file names (the number before
 // the first "_") and fails when a file is missing on live, so a merged
@@ -46,19 +46,31 @@ export function parseEnv(text) {
   return out;
 }
 
+/** The live project's URL and public key: the environment first, then mobile/.env. */
 function backend() {
-  const env = parseEnv(readFileSync(join(root, '..', 'mobile', '.env'), 'utf8'));
-  const url = process.env.EXPO_PUBLIC_SUPABASE_URL ?? env.EXPO_PUBLIC_SUPABASE_URL;
-  const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+  let url = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  let key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !key) {
-    console.error('No Supabase URL or public key: set them in mobile/.env.');
-    process.exit(1);
+    let env = {};
+    try {
+      env = parseEnv(readFileSync(join(root, '..', 'mobile', '.env'), 'utf8'));
+    } catch {
+      // No mobile/.env: reported below.
+    }
+    url ??= env.EXPO_PUBLIC_SUPABASE_URL;
+    key ??= env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
   }
-  return { url: url.replace(/\/+$/, ''), key };
+  return url && key ? { url: url.replace(/\/+$/, ''), key } : null;
 }
 
 async function main() {
-  const { url, key } = backend();
+  const live = backend();
+  if (!live) {
+    console.error('No Supabase URL or public key: set them in mobile/.env.');
+    process.exitCode = 1;
+    return;
+  }
+  const { url, key } = live;
   const response = await fetch(`${url}/rest/v1/rpc/applied_migrations`, {
     method: 'POST',
     headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
