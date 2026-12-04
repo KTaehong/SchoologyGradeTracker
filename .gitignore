@@ -4,3 +4,7 @@ Thumbs.db
 .idea/
 *.iml
 *.log
+
+# Local-only output (see the constitution, "Version Control and Review")
+coverage/
+docs/weekly-status/*.pdf

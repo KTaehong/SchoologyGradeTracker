@@ -22,8 +22,10 @@ UI independently testable.
 
 ### II. One Set of Grade Rules, Kept in Two Places
 Grade calculation exists on the phone (`mobile/src/engine/`) and on the server
-(`supabase/migrations/*grade_engine.sql`). Both MUST agree, and any change to
-one MUST be made to the other in the same pull request. `npm run test:cloud`
+(the grade functions defined in `supabase/migrations/`, e.g. the grade engine
+and grade API migrations). Both MUST agree, and any change to one MUST be made
+to the other in the same pull request; any new migration that defines or changes
+a grade function counts as a server-side change. `npm run test:cloud`
 compares them on random gradebooks and MUST pass. UI code MUST NOT contain its
 own grade math.
 *Rationale:* a grade that differs between phone and server destroys trust.
@@ -34,9 +36,13 @@ Every behavior change ships with a test in the same pull request:
 - Screens: React Native Testing Library (`render`, `fireEvent`, `renderHook`
   are async in v14, so tests MUST `await` them).
 - Database: every new table or function gets its own SQL test in
-  `supabase/tests/`, run against every migration in PGlite.
+  `supabase/tests/`. These run against every migration on real Postgres
+  (`supabase/tests/run_local.sh`, and the `database` job in CI); the Jest sync
+  tests (`npm run test:cloud`) run the migrations in PGlite.
 - User-visible flows (screens, forms, sign-in, sync): also `npm run test:e2e`
   and `npm run test:monkey` (Playwright), per `.claude/skills/test-like-a-user`.
+  These run locally, not in CI, so the PR description MUST state that they were
+  run and their result.
 
 A bug fix MUST start with a test that fails without the fix. `npm run typecheck`,
 `npm run lint` and `npm test` MUST pass locally before committing and in CI.
@@ -84,19 +90,24 @@ tables rather than leaving them.
   doc comment describing inputs, outputs and failure behavior.
 - UI strings are plain, student-friendly English; errors tell the student what
   to do next.
+- New UI MUST be usable with a screen reader and large text: interactive
+  elements have accessibility labels and roles, and information is never
+  conveyed by color alone.
 
 ## Dependencies
 
 - Expo packages MUST be installed with `npx expo install` so versions match the
   current Expo SDK (58). Upgrading the SDK is its own pull request.
-- `package-lock.json` MUST be committed; CI uses `npm ci`. `npm audit` MUST stay
-  at zero known vulnerabilities; entries in the `overrides` block of
-  `package.json` MUST stay pinned to locked versions and be removed when no
-  longer needed.
+- `package-lock.json` MUST be committed; CI uses `npm ci`. `npm audit` is not run
+  in CI, so it MUST be run in `mobile/` before each release and before any
+  dependency change, and known vulnerabilities MUST be fixed or justified in the
+  PR. Entries in the `overrides` block of `package.json` MUST stay pinned to
+  locked versions and be removed when no longer needed.
 - Prefer Expo/React Native first-party modules and the existing stack
   (`@supabase/supabase-js`, `expo-sqlite`) over new libraries. Packages that
   store or transmit student data MUST be reviewed against Principle IV.
-- The app and its tooling MUST run on Node.js 22 or newer.
+- The app and its tooling MUST run on Node.js 22.13 or newer
+  (`engines` in `mobile/package.json`; CI pins Node 22).
 
 ## Documentation
 
@@ -114,12 +125,14 @@ tables rather than leaving them.
   `main`, never push more commits onto a branch whose PR is already merged).
   Branch names use a prefix such as `feat/`, `fix/`, `chore/`, `docs/`.
 - CI (`.github/workflows/checks.yml`: typecheck, lint, tests, database tests)
-  MUST be green before merge. Commits are small, with imperative-mood subjects.
+  MUST be green before merge; the `Checks` jobs SHOULD be set as required status
+  checks on `main` in GitHub branch protection. Commits are small, with
+  imperative-mood subjects.
 - Every pull request needs review (human, or AI review followed by the owner's
   approval) against this constitution. The owner decides each merge; approval
   for one PR does not carry to another.
 - Local-only files MUST NOT be committed: weekly-status PDFs, coverage output
-  and `.env.local`.
+  and `.env.local`; `.gitignore` enforces this.
 
 ## Governance
 
@@ -132,4 +145,4 @@ include a check against these principles; violations MUST be fixed or recorded
 with a justification before implementation. Reviewers verify compliance on every
 pull request.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-01
+**Version**: 1.0.1 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-03

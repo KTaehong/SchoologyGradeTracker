@@ -5,6 +5,10 @@ TypeScript, expo-router). The backend is a hosted Supabase project (Postgres,
 Auth, Realtime); its SQL is in `supabase/`. There is no server to start: the
 backend is already running in the cloud and `mobile/.env` points the app at it.
 
+**Read `.specify/memory/constitution.md` first.** It is the project constitution
+(Spec Kit): architecture, testing, security, dependency and review rules that
+every change must follow. The notes below are the practical commands.
+
 ## Build and run on a Mac (iOS)
 
 Needs: Xcode (with an iOS simulator and the command line tools), Node.js 22.13 or
