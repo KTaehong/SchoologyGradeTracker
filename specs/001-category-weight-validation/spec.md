@@ -101,7 +101,7 @@ A student may already have a class whose categories add up to more than 100%, or
 - **SC-001**: A student sees the over-100% or duplicate-name message within 1 second of typing the value that causes it, with no extra tap.
 - **SC-002**: In testing, 100% of attempts to save a category that would push a grading period over 100%, or that duplicates a name in the same period, are stopped before saving.
 - **SC-003**: In testing, 100% of valid categories (total 100% or less, unique name) still save with no new message.
-- **SC-004**: In a check with 5 students, at least 4 of 5 can fix a flagged weight or name using only the message text.
+- **SC-004**: In a check with 2 people who did not build the app, both can fix a flagged weight or name using only the message text.
 - **SC-005**: Every message names the specific value or name that is wrong and what to change.
 
 ## Assumptions
