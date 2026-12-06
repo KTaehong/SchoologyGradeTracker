@@ -2,6 +2,8 @@ import { describe, expect, it } from '@jest/globals';
 
 import {
   categoryWeightHint,
+  categoryNameProblem,
+  categoryWeightProblem,
   numberText,
   validateAssignment,
   validateCategory,
@@ -157,5 +159,65 @@ describe('categoryWeightHint', () => {
     expect(categoryWeightHint('Q1', '40', [{ weight: 60 }])).toBe('The other categories in Q1 add up to 60%.');
     expect(categoryWeightHint('Q1', '', [{ weight: null }])).toMatch(/count equally/);
     expect(categoryWeightHint('Q1', '', [])).toMatch(/count equally/);
+  });
+});
+
+describe('categoryWeightProblem', () => {
+  it('says how far over 100% the period would be, and what to change', () => {
+    expect(categoryWeightProblem('40', [{ weight: 70 }])).toBe(
+      'Together with the other categories, this makes 110% (10% over 100). Lower this weight to 30 or less, or lower another category.',
+    );
+  });
+
+  it('allows a total of exactly 100% or less', () => {
+    expect(categoryWeightProblem('30', [{ weight: 70 }])).toBeNull();
+    expect(categoryWeightProblem('25', [{ weight: 70 }])).toBeNull();
+  });
+
+  it('is not fooled by decimals that add up to 100', () => {
+    expect(categoryWeightProblem('33.34', [{ weight: 33.33 }, { weight: 33.33 }])).toBeNull();
+    expect(categoryWeightProblem('0.1', [{ weight: 99.9 }, { weight: 0 }])).toBeNull();
+    expect(categoryWeightProblem('33.35', [{ weight: 33.33 }, { weight: 33.33 }])).toMatch(/100\.01%/);
+  });
+
+  it('counts an empty weight and categories without a weight as 0', () => {
+    expect(categoryWeightProblem('', [{ weight: 70 }])).toBeNull();
+    expect(categoryWeightProblem('30', [{ weight: 70 }, { weight: null }])).toBeNull();
+  });
+
+  it('leaves text that is not a number to the existing message', () => {
+    expect(categoryWeightProblem('forty', [{ weight: 90 }])).toBeNull();
+  });
+
+  it('accepts a percent sign, like the form does', () => {
+    expect(categoryWeightProblem('40%', [{ weight: 70 }])).toMatch(/makes 110%/);
+  });
+
+  it('asks to lower another category when the others are already over 100%', () => {
+    expect(categoryWeightProblem('5', [{ weight: 120 }])).toBe(
+      'Together with the other categories, this makes 125% (25% over 100). Lower another category: the others already add up to 120%.',
+    );
+  });
+});
+
+describe('categoryNameProblem', () => {
+  const others = [{ name: 'Tests' }, { name: 'Homework' }];
+
+  it('says the name is taken and suggests another', () => {
+    expect(categoryNameProblem('Tests', others, 'Q1')).toBe(
+      'You already have a category called "Tests" in Q1. Use a different name, for example "Tests 2".',
+    );
+  });
+
+  it('ignores capitals and extra spaces', () => {
+    expect(categoryNameProblem('  tests ', others, 'Q1')).toMatch(/already have a category called "tests"/);
+    expect(categoryNameProblem('HOME   WORK', [{ name: 'home work' }], 'Q1')).not.toBeNull();
+  });
+
+  it('allows a new name, an empty name and a name in another period', () => {
+    expect(categoryNameProblem('Quizzes', others, 'Q1')).toBeNull();
+    expect(categoryNameProblem('   ', others, 'Q1')).toBeNull();
+    // `others` only holds the period being edited, so Tests in Q2 is fine.
+    expect(categoryNameProblem('Tests', [], 'Q2')).toBeNull();
   });
 });
