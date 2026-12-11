@@ -134,6 +134,51 @@ export function categoryWeightHint(
 
 const formatTotal = (n: number) => String(Number(n.toFixed(2)));
 
+/** "  Home   Work " and "home work" are the same name to the student. */
+const sameNameKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * The message under a category's name when another category of the same
+ * grading period already has it, or null. `others` are that period's other
+ * categories, without the one being edited, so a category is never a copy of
+ * itself. The same name in another period is fine.
+ */
+export function categoryNameProblem(name: string, others: { name: string }[], periodName: string): string | null {
+  const key = sameNameKey(name);
+  if (!key || !others.some((c) => sameNameKey(c.name) === key)) {
+    return null;
+  }
+  const typed = name.trim();
+  return `You already have a category called "${typed}" in ${periodName}. Use a different name, for example "${typed} 2".`;
+}
+
+/** Weights are stored with two decimals, so add them as whole hundredths: 33.33 + 33.33 + 33.34 is exactly 100. */
+const hundredths = (percent: number) => Math.round(percent * 100);
+
+/**
+ * The message under a category's weight when the weights of its grading period
+ * would add up to more than 100%, or null. An empty weight, text that is not a
+ * number (validateCategory explains that) and a total of 100% or less are fine.
+ * `others` are the period's other categories, without the one being edited, so
+ * its own saved weight is never counted twice.
+ */
+export function categoryWeightProblem(weightText: string, others: { weight: number | null }[]): string | null {
+  const typed = weightText.trim() ? parseScore(weightText.replace('%', '')) : null;
+  if (typed === null) {
+    return null;
+  }
+  const othersTotal = others.reduce((sum, c) => sum + hundredths(c.weight ?? 0), 0);
+  const total = othersTotal + hundredths(typed);
+  if (total <= 10000) {
+    return null;
+  }
+  const lead = `Together with the other categories, this makes ${formatTotal(total / 100)}% (${formatTotal((total - 10000) / 100)}% over 100).`;
+  if (othersTotal > 10000) {
+    return `${lead} Lower another category: the others already add up to ${formatTotal(othersTotal / 100)}%.`;
+  }
+  return `${lead} Lower this weight to ${formatTotal((10000 - othersTotal) / 100)} or less, or lower another category.`;
+}
+
 export type AssignmentForm = {
   title: string;
   /** Empty = not graded yet. */

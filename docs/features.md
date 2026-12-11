@@ -105,7 +105,11 @@ goes through; "Edge cases" lists conditions the app must handle.
 - **Edge cases:** Categories with no weight count equally, but only while no
   category in the period has a weight: once one has a weight, a category without
   one does not count. The category form says so before saving, and shows what the
-  other categories' weights add up to. A grading period's name and weight (for an
+  other categories' weights add up to. While the student types,
+  the form also checks the whole grading period: weights that would add up to
+  more than 100%, or a name another category in the period already has, are
+  explained next to the field (with what to change) and block saving. The same
+  name in another period is fine, and Delete is never blocked. A grading period's name and weight (for an
   exam, its share of the semester) are edited with Edit period on the class
   screen.
 

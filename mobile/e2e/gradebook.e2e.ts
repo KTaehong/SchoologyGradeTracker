@@ -53,6 +53,27 @@ test.describe('typing in a class by hand', () => {
     await button(page, 'Add category').click();
     await expect(text(page, 'Tests · 40%')).toBeVisible();
 
+    // A second category: a repeated name and weights over 100% are explained
+    // next to the field and block saving, until the student fixes them.
+    await button(page, '+ Add category').click();
+    await field(page, 'Category name').fill('tests');
+    await expect(text(page, /Problem: You already have a category called "tests"/)).toBeVisible();
+    await expect(button(page, 'Add category')).toBeDisabled();
+    await field(page, 'Category name').fill('Quizzes');
+    await field(page, /^Weight/).fill('70');
+    await expect(text(page, /Problem: .*this makes 110% \(10% over 100\)/)).toBeVisible();
+    await expect(button(page, 'Add category')).toBeDisabled();
+    await field(page, /^Weight/).fill('60');
+    await expect(text(page, /Problem:/)).toHaveCount(0);
+    await button(page, 'Add category').click();
+    await expect(text(page, 'Quizzes · 60%')).toBeVisible();
+    // Deleting is never blocked; the later steps need Tests as the only category.
+    await button(page, /tap to edit/).click(); // the last category, Quizzes
+    await button(page, 'Delete category').click();
+    // On the web the sheet can stay open on "Not found" after a delete, so go back.
+    await inFront(page.getByRole('link', { name: /back$/ })).last().click();
+    await expect(text(page, 'Quizzes · 60%')).toHaveCount(0);
+
     // An assignment: junk, an impossible date and a mistyped score are explained.
     await button(page, /^\+ Add assignment/).click();
     const addAssignment = button(page, 'Add assignment');

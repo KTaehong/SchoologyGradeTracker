@@ -10,7 +10,13 @@ import { Button, TextField } from '@/components/ui';
 import { useCourse, useGradebook } from '@/data/gradebook-store';
 import type { GradeCategory, GradeCourse, GradePeriod } from '@/engine/types';
 import { confirmAction } from '@/lib/dialogs';
-import { categoryWeightHint, numberText, validateCategory } from '@/lib/gradebook-form';
+import {
+  categoryNameProblem,
+  categoryWeightHint,
+  categoryWeightProblem,
+  numberText,
+  validateCategory,
+} from '@/lib/gradebook-form';
 import { useSave } from '@/lib/use-save';
 
 type Params = {
@@ -60,8 +66,17 @@ function CategoryForm({
   const { busy, error, setError, save } = useSave();
   const weighted = course.gradingMode === 'weighted';
   const others = period.categories.filter((c) => c.id !== category?.id);
+  // Checked on every keystroke across the whole grading period, so the student
+  // sees the problem before tapping Save.
+  const nameProblem = categoryNameProblem(name, others, period.name);
+  const weightProblem = weighted ? categoryWeightProblem(weight, others) : null;
 
   const submit = () => {
+    const problem = nameProblem ?? weightProblem;
+    if (problem) {
+      setError(problem);
+      return;
+    }
     const result = validateCategory({ name, weight: weighted ? weight : '', dropLowest });
     if (!result.ok) {
       setError(result.error);
@@ -98,6 +113,7 @@ function CategoryForm({
         placeholder="Tests"
         autoFocus={!category}
       />
+      {nameProblem ? <FieldProblem message={nameProblem} /> : null}
       {weighted ? (
         <>
           <TextField
@@ -107,9 +123,13 @@ function CategoryForm({
             keyboardType="decimal-pad"
             placeholder="40"
           />
-          <ThemedText type="small" themeColor="textSecondary">
-            {categoryWeightHint(period.name, weight, others)}
-          </ThemedText>
+          {weightProblem ? (
+            <FieldProblem message={weightProblem} />
+          ) : (
+            <ThemedText type="small" themeColor="textSecondary">
+              {categoryWeightHint(period.name, weight, others)}
+            </ThemedText>
+          )}
         </>
       ) : null}
       <TextField
@@ -127,11 +147,24 @@ function CategoryForm({
         <Button
           label={busy ? 'Saving…' : category ? 'Save changes' : 'Add category'}
           variant="primary"
-          disabled={busy}
+          disabled={busy || nameProblem !== null || weightProblem !== null}
           onPress={submit}
         />
       </KeepVisible>
       {category ? <Button label="Delete category" disabled={busy} onPress={remove} /> : null}
     </FormSheet>
+  );
+}
+
+/**
+ * A problem with one field, shown next to it. It starts with the word
+ * "Problem" so it does not rely on the red color alone, and is announced by
+ * screen readers as soon as it appears.
+ */
+function FieldProblem({ message }: { message: string }) {
+  return (
+    <ThemedText type="small" themeColor="danger" accessibilityRole="alert">
+      {`Problem: ${message}`}
+    </ThemedText>
   );
 }
